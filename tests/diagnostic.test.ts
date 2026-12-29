@@ -154,4 +154,29 @@ describe("Counterfactual Learning Diagnostic Engine", () => {
     expect(misconception.possibleMisconceptions.length).toBeGreaterThanOrEqual(1);
     expect(misconception.speechUncertaintyNote).toBeUndefined();
   });
+
+  it("recalculates What-If scenarios dynamically when a single probe flips", () => {
+    let base = createInitialBeliefState();
+    base = applyBaselineAttempt(base, "added_friction", [], false);
+
+    // Scenario A: Telugu FAIL + Visual PASS → VISUAL
+    const scenarioA = applyProbeOutcome(applyProbeOutcome(base, "telugu_parallel", false), "visual_fbd", true);
+    expect(evaluateDiagnosis(scenarioA, false).primaryBarrier).toBe("VISUAL");
+
+    // Flip ONLY visual_fbd from PASS → FAIL + add concept_contrast FAIL → CONCEPT
+    const scenarioB = applyProbeOutcome(
+      applyProbeOutcome(applyProbeOutcome(base, "telugu_parallel", false), "visual_fbd", false),
+      "concept_contrast",
+      false
+    );
+    expect(evaluateDiagnosis(scenarioB, false).primaryBarrier).toBe("CONCEPT");
+
+    // Flip ONLY telugu_parallel from FAIL → PASS with visual_fbd FAIL → AMBIGUOUS (Teacher Review)
+    const scenarioC = applyProbeOutcome(
+      applyProbeOutcome(applyProbeOutcome(base, "telugu_parallel", true), "visual_fbd", false),
+      "concept_contrast",
+      false
+    );
+    expect(evaluateDiagnosis(scenarioC, false).needsTeacherReview).toBe(true);
+  });
 });

@@ -19,6 +19,7 @@ import { formatPct } from "@/lib/utils";
 import type { AttemptEvent, DiagnosticSession, QuestionTemplate } from "@/types/domain";
 import { BeliefStateBars, BarrierIcon } from "@/components/diagnostic/BeliefStateBars";
 import { WhyThisDiagnosis } from "@/components/diagnostic/WhyThisDiagnosis";
+import { WhatIfLab } from "@/components/diagnostic/WhatIfLab";
 
 interface ProbeDetail {
   variantType: string;
@@ -71,10 +72,16 @@ function whyVariantSelected(variantType: string, idx: number): string {
 
 function CompareDemoInner() {
   const searchParams = useSearchParams();
-  const initialMode = searchParams.get("mode") === "explore" ? "explore" : "guided";
+  const paramMode = searchParams.get("mode");
+  const initialMode =
+    paramMode === "explore"
+      ? "explore"
+      : paramMode === "whatif"
+        ? "whatif"
+        : "guided";
   const initialAutoplay = searchParams.get("autoplay") === "1";
 
-  const [mode, setMode] = useState<"guided" | "explore">(initialMode);
+  const [mode, setMode] = useState<"guided" | "explore" | "whatif">(initialMode);
   const [guidedStep, setGuidedStep] = useState<number>(1);
   const [autoplay, setAutoplay] = useState<boolean>(initialAutoplay);
   const [running, setRunning] = useState(false);
@@ -320,26 +327,31 @@ function CompareDemoInner() {
 
         {/* Mode switcher + Run All / Reset */}
         <div className="flex flex-col sm:items-end gap-3 shrink-0">
-          <div className="flex gap-1 p-1 rounded-xl border" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface-muted)" }} role="tablist" aria-label="Demo mode">
-            {(["guided", "explore"] as const).map((m) => (
+          <div className="flex flex-wrap gap-1 p-1 rounded-xl border" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface-muted)" }} role="tablist" aria-label="Demo mode">
+            {(["guided", "explore", "whatif"] as const).map((m) => (
               <button
                 key={m}
                 type="button"
                 role="tab"
                 aria-selected={mode === m}
                 onClick={() => setMode(m)}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap"
                 style={{
                   backgroundColor: mode === m ? "var(--vb-cobalt-action)" : "transparent",
                   color: mode === m ? "#FFFFFF" : "var(--vb-ink-muted)",
                 }}
               >
-                {m === "guided" ? "Guided Demo (90s)" : "Explore Independently"}
+                {m === "guided"
+                  ? "Guided Demo (90s)"
+                  : m === "explore"
+                    ? "Explore Independently"
+                    : "What If Lab"}
               </button>
             ))}
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          {mode !== "whatif" && (
+            <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => void handleRunAll()} disabled={running} className="vb-btn-primary text-sm">
               <Play className="w-4 h-4" aria-hidden="true" />
               <span>{running ? "Running Engine…" : results.length > 0 ? "Replay Live Engine" : "Run All 4"}</span>
@@ -362,8 +374,14 @@ function CompareDemoInner() {
               <span>Reset</span>
             </button>
           </div>
+          )}
         </div>
       </div>
+
+      {mode === "whatif" ? (
+        <WhatIfLab />
+      ) : (
+        <>
 
       {/* 6-Step Guided Progress Bar */}
       {mode === "guided" && (
@@ -686,6 +704,8 @@ function CompareDemoInner() {
               </div>
             </section>
           )}
+        </>
+      )}
         </>
       )}
     </main>
