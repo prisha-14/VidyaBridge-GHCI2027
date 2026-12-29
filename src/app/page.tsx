@@ -10,8 +10,8 @@ export default function HomePage() {
     <main className="flex-1">
       {/* 01. HERO (48% left / 52% right) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-14 lg:pt-16 lg:pb-20">
-        <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          <div className="lg:col-span-6 min-w-0 space-y-6 lg:pr-4">
+        <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+          <div className="lg:col-span-6 min-w-0 space-y-6 lg:pr-4 lg:pt-8">
             <p
               className="inline-flex items-center gap-2 text-sm font-heading font-semibold"
               style={{ color: "var(--vb-primary)" }}

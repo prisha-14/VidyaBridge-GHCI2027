@@ -244,7 +244,10 @@ export function PhysicsPlayground({
               >
                 {opposingForce} N
               </span>
-              <div className="w-8 h-1.5 rounded-full bg-[#F43F5E]" />
+              <svg width="42" height="14" viewBox="0 0 42 14" aria-hidden="true">
+                <line x1="40" y1="7" x2="10" y2="7" stroke="#F43F5E" strokeWidth="4" strokeLinecap="round" />
+                <polygon points="2,7 13,1 13,13" fill="#F43F5E" />
+              </svg>
             </div>
 
             <div style={{ transform: pushDir === "left" ? "scaleX(1)" : undefined }}>
@@ -259,7 +262,10 @@ export function PhysicsPlayground({
               >
                 {appliedForce} N
               </span>
-              <div className="w-10 h-1.5 rounded-full bg-[#34D399]" />
+              <svg width="48" height="14" viewBox="0 0 48 14" aria-hidden="true">
+                <line x1="2" y1="7" x2="36" y2="7" stroke="#34D399" strokeWidth="4" strokeLinecap="round" />
+                <polygon points="46,7 35,1 35,13" fill="#34D399" />
+              </svg>
             </div>
           </div>
         </div>

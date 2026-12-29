@@ -348,15 +348,17 @@ function LearnHubInner() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setMobileNavOpen((v) => !v)}
-              className="lg:hidden vb-btn-secondary px-3 min-h-10 shrink-0"
-              aria-expanded={mobileNavOpen}
-              aria-label="Toggle student menu"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
+            <div className="lg:hidden shrink-0">
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen((v) => !v)}
+                className="vb-btn-secondary px-3 min-h-10"
+                aria-expanded={mobileNavOpen}
+                aria-label="Toggle student menu"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {mobileNavOpen && (

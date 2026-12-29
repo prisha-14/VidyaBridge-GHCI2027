@@ -169,7 +169,14 @@ export default function TeacherDashboardPage() {
       {insights && (
         <>
           <div className="text-xs px-3 py-2 rounded-lg border flex flex-wrap items-center justify-between gap-2" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface-muted)", color: "var(--vb-ink-muted)" }}>
-            <span><strong>Data isolation:</strong> {insights.note}</span>
+            <span>
+              <strong>Data separation:</strong>{" "}
+              {origin === "real_learner"
+                ? "Showing only real student sessions where sharing consent was enabled."
+                : origin === "demo_persona"
+                  ? "Showing simulated demo journeys only — kept completely separate from real students."
+                  : "Showing real and demo sessions combined for comparison."}
+            </span>
             <Link href="/doubts" className="font-semibold inline-flex items-center gap-1" style={{ color: "var(--vb-cobalt-action)" }}>
               Moderate Doubt Commons <ArrowRight className="w-3.5 h-3.5" />
             </Link>
