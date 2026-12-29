@@ -313,3 +313,47 @@ dialog.vb-dialog::backdrop {
   border-inline-start: 3px solid var(--vb-terracotta);
   padding-inline-start: 1rem;
 }
+
+/* At high zoom (175%–200%), collapse inline desktop nav to mobile menu so pills never collide */
+:root[data-font-scale="175"] .vb-desktop-nav,
+:root[data-font-scale="200"] .vb-desktop-nav {
+  display: none !important;
+}
+
+:root[data-font-scale="175"] .vb-mobile-toggle,
+:root[data-font-scale="200"] .vb-mobile-toggle {
+  display: inline-flex !important;
+}
+
+:root[data-font-scale="175"] .vb-header-row,
+:root[data-font-scale="200"] .vb-header-row {
+  flex-wrap: wrap;
+}
+
+:root[data-font-scale="175"] .vb-wordmark,
+:root[data-font-scale="200"] .vb-wordmark {
+  font-size: 1rem !important;
+}
+
+@media (max-width: 520px) {
+  :root[data-font-scale="150"] .vb-wordmark,
+  :root[data-font-scale="175"] .vb-wordmark,
+  :root[data-font-scale="200"] .vb-wordmark {
+    display: none;
+  }
+  :root[data-font-scale="175"] .vb-badge,
+  :root[data-font-scale="200"] .vb-badge {
+    font-size: 0.62rem;
+    padding: 0.2rem 0.45rem;
+  }
+  :root[data-font-scale="175"] .vb-header-row,
+  :root[data-font-scale="200"] .vb-header-row {
+    gap: 0.25rem;
+  }
+}
+
+/* Keep badges from overflowing narrow viewports at 200% zoom */
+.vb-badge {
+  max-width: 100%;
+  flex-wrap: wrap;
+}

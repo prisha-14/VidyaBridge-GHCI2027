@@ -54,10 +54,10 @@ export function KnowledgeGraph({
   const selectedState = stateMeta(nodeStateMap.get(selected.id) ?? "unassessed");
   const nodeGlossary = glossary.filter((g) => selected.glossaryIds.includes(g.id));
 
-  // Position coordinates for SVG desktop dependency graph (6 tiers x 3 lanes)
+  // Position coordinates for SVG desktop dependency graph (6 tiers x 3 lanes, generous box width)
   const pos = (n: ConceptNode) => ({
-    x: 90 + n.tier * 170,
-    y: 72 + n.lane * 112,
+    x: 108 + n.tier * 204,
+    y: 74 + n.lane * 116,
   });
 
   return (
@@ -117,7 +117,7 @@ export function KnowledgeGraph({
       {/* Visual SVG Graph (desktop / tablet) */}
       {viewMode === "graph" ? (
         <div className="vb-card p-4 overflow-x-auto">
-          <svg viewBox="0 0 1030 350" className="w-full min-w-[780px] h-auto" role="group" aria-label="Interactive physics concept dependency graph">
+          <svg viewBox="0 0 1240 365" className="w-full min-w-[840px] h-auto" role="group" aria-label="Interactive physics concept dependency graph">
             <defs>
               <marker id="kg-arrow" markerWidth="8" markerHeight="8" refX="7" refY="3.5" orient="auto">
                 <polygon points="0 0, 8 3.5, 0 7" fill="#475569" />
@@ -142,9 +142,9 @@ export function KnowledgeGraph({
                 return (
                   <line
                     key={`${src.id}-${target.id}`}
-                    x1={sPos.x + 68}
+                    x1={sPos.x + 88}
                     y1={sPos.y}
-                    x2={tPos.x - 72}
+                    x2={tPos.x - 92}
                     y2={tPos.y}
                     stroke={highlight ? "#BE5424" : "#94A3B8"}
                     strokeWidth={highlight ? 2.5 : 1.75}
@@ -164,7 +164,7 @@ export function KnowledgeGraph({
               return (
                 <g
                   key={node.id}
-                  transform={`translate(${p.x - 70}, ${p.y - 34})`}
+                  transform={`translate(${p.x - 88}, ${p.y - 36})`}
                   role="button"
                   tabIndex={0}
                   aria-label={`${node.labelEn} — ${st.label}`}
@@ -178,20 +178,20 @@ export function KnowledgeGraph({
                   style={{ cursor: "pointer" }}
                 >
                   <rect
-                    width="140"
-                    height="68"
+                    width="176"
+                    height="72"
                     rx="12"
                     fill={st.bg}
                     stroke={isSelected ? "#15233B" : isPrereqHi ? "#BE5424" : st.border}
                     strokeWidth={isSelected ? 3.5 : isPrereqHi ? 2.5 : 1.75}
                   />
-                  <text x="70" y="23" textAnchor="middle" fontSize="11.5" fontWeight="700" fill="#15233B">
+                  <text x="88" y="24" textAnchor="middle" fontSize="11.2" fontWeight="700" fill="#15233B">
                     {node.labelEn}
                   </text>
-                  <text x="70" y="40" textAnchor="middle" fontSize="10.5" fill="#BE5424">
+                  <text x="88" y="42" textAnchor="middle" fontSize="10" fill="#BE5424">
                     {node.labelTe}
                   </text>
-                  <text x="70" y="57" textAnchor="middle" fontSize="9.5" fontWeight="600" fill={st.fg}>
+                  <text x="88" y="59" textAnchor="middle" fontSize="9.5" fontWeight="600" fill={st.fg}>
                     {st.label}
                   </text>
                 </g>

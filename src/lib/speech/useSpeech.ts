@@ -23,6 +23,7 @@ interface SpeechRecognitionLike {
 }
 
 export function useSpeech(rate = 0.95) {
+  const [mounted, setMounted] = useState(false);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [speaking, setSpeaking] = useState(false);
   const [listening, setListening] = useState(false);
@@ -30,20 +31,25 @@ export function useSpeech(rate = 0.95) {
   const recRef = useRef<SpeechRecognitionLike | null>(null);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const id = requestAnimationFrame(() => setMounted(true));
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      return () => cancelAnimationFrame(id);
+    }
     const loadVoices = () => setVoices(window.speechSynthesis.getVoices());
     loadVoices();
     window.speechSynthesis.addEventListener("voiceschanged", loadVoices);
     return () => {
+      cancelAnimationFrame(id);
       window.speechSynthesis.removeEventListener("voiceschanged", loadVoices);
     };
   }, []);
 
-  const hasTts = typeof window !== "undefined" && "speechSynthesis" in window;
-  const hasTeluguVoice = voices.some((v) => v.lang.toLowerCase().startsWith("te"));
-  const hasEnglishVoice = voices.some((v) => v.lang.toLowerCase().startsWith("en"));
+  const hasTts = mounted && typeof window !== "undefined" && "speechSynthesis" in window;
+  const hasTeluguVoice = mounted && voices.some((v) => v.lang.toLowerCase().startsWith("te"));
+  const hasEnglishVoice = mounted && voices.some((v) => v.lang.toLowerCase().startsWith("en"));
 
   const hasStt =
+    mounted &&
     typeof window !== "undefined" &&
     ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
 

@@ -27,8 +27,8 @@ export function FreeBodyDiagram({ spec, showTelugu = false }: FreeBodyDiagramPro
     <figure className="vb-card-muted p-4 space-y-2">
       <svg
         role="img"
-        viewBox="0 0 460 155"
-        className="w-full max-w-lg mx-auto h-auto"
+        viewBox="0 0 580 185"
+        className="w-full max-w-2xl mx-auto h-auto"
         aria-label={titleText}
       >
         <title>{titleText}</title>
@@ -42,27 +42,28 @@ export function FreeBodyDiagram({ spec, showTelugu = false }: FreeBodyDiagramPro
         </defs>
 
         {/* Ground surface */}
-        <line x1="20" y1="118" x2="440" y2="118" stroke="var(--vb-border-strong)" strokeWidth="2" />
-        <text x="230" y="138" textAnchor="middle" fontSize="11" fill="var(--vb-ink-muted)">
+        <line x1="20" y1="138" x2="560" y2="138" stroke="var(--vb-border-strong)" strokeWidth="2" />
+        <text x="290" y="160" textAnchor="middle" fontSize="11" fill="var(--vb-ink-muted)">
           {spec.surfaceLabel ?? "Horizontal surface"}
+          {showTelugu && spec.objectLabelTe ? ` · ${spec.objectLabel} (${spec.objectLabelTe})` : ""}
         </text>
 
-        {/* Cart / Object box */}
+        {/* Cart / Object box — cleanly centered with room for labels */}
         <rect
-          x="182"
-          y="58"
-          width="96"
-          height="50"
-          rx="8"
+          x="228"
+          y="74"
+          width="124"
+          height="54"
+          rx="9"
           fill="var(--vb-cobalt-soft)"
           stroke="var(--vb-cobalt)"
           strokeWidth="2.5"
         />
-        <circle cx="202" cy="112" r="6" fill="var(--vb-cobalt)" />
-        <circle cx="258" cy="112" r="6" fill="var(--vb-cobalt)" />
+        <circle cx="252" cy="132" r="6" fill="var(--vb-cobalt)" />
+        <circle cx="328" cy="132" r="6" fill="var(--vb-cobalt)" />
         <text
-          x="230"
-          y="80"
+          x="290"
+          y="97"
           textAnchor="middle"
           fontSize="14"
           fontWeight="700"
@@ -70,82 +71,85 @@ export function FreeBodyDiagram({ spec, showTelugu = false }: FreeBodyDiagramPro
         >
           {spec.massKg ? `${spec.massKg} kg` : spec.objectLabel}
         </text>
-        <text x="230" y="96" textAnchor="middle" fontSize="11" fill="var(--vb-ink-muted)">
+        <text x="290" y="114" textAnchor="middle" fontSize="10.5" fill="var(--vb-ink-muted)">
           {spec.objectLabel}
-          {showTelugu && spec.objectLabelTe ? ` (${spec.objectLabelTe})` : ""}
         </text>
 
-        {/* Rightward arrows */}
+        {/* Rightward arrows (strictly outside x=352..560) */}
         {rightForces.map((f, i) => {
           const len = scaleLen(f.magnitudeN);
-          const y = 78 + i * 18;
+          const y = 96 + i * 22;
+          const labelX = Math.min(500, 360 + Math.max(len / 2, 58));
           return (
             <g key={f.id}>
               <line
-                x1="278"
+                x1="352"
                 y1={y}
-                x2={278 + len}
+                x2={352 + len}
                 y2={y}
                 stroke="var(--vb-sage)"
                 strokeWidth="4"
                 markerEnd="url(#vb-arrow-push)"
               />
               <text
-                x={280 + len / 2}
-                y={y - 12}
+                x={labelX}
+                y={y - 14}
                 textAnchor="middle"
-                fontSize="12"
+                fontSize="12.5"
                 fontWeight="700"
                 fill="var(--vb-sage)"
               >
                 {f.magnitudeN} N →
               </text>
               <text
-                x={280 + len / 2}
-                y={y + 18}
+                x={labelX}
+                y={y + 19}
                 textAnchor="middle"
                 fontSize="10.5"
                 fill="var(--vb-ink-muted)"
               >
-                {showTelugu && f.labelTe ? `${f.label} (${f.labelTe})` : f.label}
+                {f.label}
+                {showTelugu && f.labelTe ? ` (${f.labelTe})` : ""}
               </text>
             </g>
           );
         })}
 
-        {/* Leftward arrows */}
+        {/* Leftward arrows (strictly outside x=20..228) */}
         {leftForces.map((f, i) => {
           const len = scaleLen(f.magnitudeN);
-          const y = 78 + i * 18;
+          const y = 96 + i * 22;
+          const labelX = Math.max(80, 220 - Math.max(len / 2, 58));
           return (
             <g key={f.id}>
               <line
-                x1="182"
+                x1="228"
                 y1={y}
-                x2={182 - len}
+                x2={228 - len}
                 y2={y}
                 stroke="var(--vb-terracotta)"
                 strokeWidth="4"
                 markerEnd="url(#vb-arrow-fric)"
               />
               <text
-                x={180 - len / 2}
-                y={y - 12}
+                x={labelX}
+                y={y - 14}
                 textAnchor="middle"
-                fontSize="12"
+                fontSize="12.5"
                 fontWeight="700"
                 fill="var(--vb-terracotta)"
               >
                 ← {f.magnitudeN} N
               </text>
               <text
-                x={180 - len / 2}
-                y={y + 18}
+                x={labelX}
+                y={y + 19}
                 textAnchor="middle"
                 fontSize="10.5"
                 fill="var(--vb-ink-muted)"
               >
-                {showTelugu && f.labelTe ? `${f.label} (${f.labelTe})` : f.label}
+                {f.label}
+                {showTelugu && f.labelTe ? ` (${f.labelTe})` : ""}
               </text>
             </g>
           );

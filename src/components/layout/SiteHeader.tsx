@@ -42,12 +42,13 @@ export function SiteHeader() {
         backgroundColor: "color-mix(in srgb, var(--vb-bg) 90%, transparent)",
       }}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 min-h-16 py-2 flex items-center justify-between gap-2">
+      <div className="vb-header-row max-w-7xl mx-auto px-4 sm:px-6 min-h-16 py-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-4 min-w-0">
           <Link
             href="/"
             className="flex items-center gap-2 font-semibold tracking-tight shrink-0"
             style={{ color: "var(--vb-ink)" }}
+            aria-label="VidyaBridge home"
           >
             <svg
               width="30"
@@ -73,10 +74,10 @@ export function SiteHeader() {
               <circle cx="20" cy="24" r="4" fill="#087F68" />
               <circle cx="44" cy="24" r="4" fill="#F59E67" />
             </svg>
-            <span className="font-editorial text-xl leading-none">VidyaBridge</span>
+            <span className="vb-wordmark font-editorial text-xl leading-none">VidyaBridge</span>
           </Link>
 
-          <nav aria-label="Primary" className="hidden lg:flex items-center gap-0.5">
+          <nav aria-label="Primary" className="vb-desktop-nav hidden lg:flex items-center gap-0.5">
             {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
               const active = pathname === href || pathname.startsWith(`${href}/`);
               return (
@@ -186,7 +187,7 @@ export function SiteHeader() {
           <button
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
-            className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg border cursor-pointer"
+            className="vb-mobile-toggle lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg border cursor-pointer"
             style={{ borderColor: "var(--vb-border-strong)" }}
             aria-expanded={mobileOpen}
             aria-label="Toggle navigation menu"
@@ -199,7 +200,7 @@ export function SiteHeader() {
       {mobileOpen && (
         <nav
           aria-label="Mobile"
-          className="lg:hidden border-t px-4 py-3 flex flex-col gap-1"
+          className="border-t px-4 py-3 flex flex-col gap-1"
           style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface)" }}
         >
           {NAV_ITEMS.map(({ href, label, icon: Icon }) => {

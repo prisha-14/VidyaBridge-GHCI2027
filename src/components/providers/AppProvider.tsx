@@ -67,6 +67,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const root = document.documentElement;
     root.style.setProperty("--vb-font-scale", String(prefs.fontScale / 100));
+    root.setAttribute("data-font-scale", String(prefs.fontScale));
     if (prefs.theme === "system") {
       root.removeAttribute("data-theme");
     } else {

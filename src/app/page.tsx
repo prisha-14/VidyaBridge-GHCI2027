@@ -39,7 +39,7 @@ export default function HomePage() {
               id="main-heading"
               tabIndex={-1}
               className="font-editorial font-medium leading-[1.08] tracking-tight"
-              style={{ fontSize: "clamp(2.4rem, 1.5rem + 3vw, 4.1rem)" }}
+              style={{ fontSize: "clamp(1.65rem, 6.2vw, 4.1rem)", overflowWrap: "break-word" }}
             >
               Same wrong answer.
               <br />
