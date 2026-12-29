@@ -636,3 +636,209 @@ export function computeDnaUpdates(
 
   return next;
 }
+
+/**
+ * Generates an honest, plain-language "Why this diagnosis?" breakdown
+ * strictly from observable session evidence and current posterior probabilities.
+ * Never fabricates certainty or claims model accuracy.
+ */
+export function buildWhyThisDiagnosis(params: {
+  beliefState: import("@/types/domain").BeliefState;
+  diagnosisStatus: DiagnosisStatus;
+  primaryBarrier: BarrierType | null;
+  secondaryBarrier: BarrierType | null;
+  baselineCorrect?: boolean;
+  attempts?: Array<{
+    stage: string;
+    variantType?: VariantType;
+    isCorrect: boolean;
+    confidenceRating: number;
+    reasoningText?: string;
+    errorSignature?: string | null;
+  }>;
+}): import("@/types/domain").WhyDiagnosisReport {
+  const { beliefState, diagnosisStatus, primaryBarrier, secondaryBarrier, baselineCorrect } = params;
+  const attempts = params.attempts ?? [];
+  const ranked = rankBarriers(beliefState.current);
+  const top = ranked[0];
+  const second = ranked[1];
+  const margin = top.prob - second.prob;
+
+  const supporting: string[] = [];
+  const contradictory: string[] = [];
+  const alternatives: string[] = [];
+
+  if (baselineCorrect === true) {
+    return {
+      supportingEvidence: ["Solved the unhinted English baseline item correctly on the first attempt."],
+      contradictoryEvidence: [],
+      alternativeExplanations: ["A correct answer can occasionally happen from guessing; try a fresh equivalent item to confirm mastery."],
+      remainingUncertainty: "Low on this single item, but broader mastery needs multiple independent checks.",
+      recommendedNextAction: "Proceed to the next concept or try the fresh equivalent check.",
+      confidenceLabel: "Strong (Heuristic)",
+    };
+  }
+
+  for (const h of beliefState.history) {
+    if (h.step === 0 || !h.variantType || h.variantType === "base_en") continue;
+    const row = LIKELIHOOD_MATRIX[h.variantType];
+    const likelihood = h.isCorrect ? row.pass : row.fail;
+    const target = primaryBarrier ?? top.barrier;
+    if (likelihood[target] >= 1.5) {
+      supporting.push(
+        `${h.label} (${h.variantType.replace(/_/g, " ")}) was ${h.isCorrect ? "passed" : "missed"} — increases likelihood of ${target}.`
+      );
+    } else if (likelihood[target] <= 0.6) {
+      contradictory.push(
+        `${h.label} (${h.variantType.replace(/_/g, " ")}) was ${h.isCorrect ? "passed" : "missed"} — works against ${target} alone.`
+      );
+    }
+  }
+
+  const guessedAttempt = attempts.some((a) => a.confidenceRating <= 1);
+  if (guessedAttempt) {
+    contradictory.push("Student marked at least one response as guessing / very unsure (confidence 1/5), which weakens single-item signal.");
+  }
+  if (beliefState.contradictoryFlag) {
+    contradictory.push("Mixed signals detected across variants (for example, solved a language-supported check yet missed a physics or diagram check).");
+  }
+
+  for (const cand of ranked.slice(1, 3)) {
+    alternatives.push(
+      `${cand.barrier} remains at ${(cand.prob * 100).toFixed(1)}% (could coexist as a secondary barrier alongside ${primaryBarrier ?? top.barrier}).`
+    );
+  }
+  if (secondaryBarrier && !alternatives.some((a) => a.startsWith(secondaryBarrier))) {
+    alternatives.push(`${secondaryBarrier} is the closest competing explanation.`);
+  }
+
+  if (supporting.length === 0) {
+    supporting.push("Still collecting controlled counterfactual checks — a single wrong answer cannot establish a cause.");
+  }
+
+  const uncertaintyText =
+    diagnosisStatus === "insufficient"
+      ? `Insufficient evidence (${beliefState.probesCompleted}/2+ minimum probes completed). No diagnosis assigned yet.`
+      : diagnosisStatus === "ambiguous"
+        ? `High uncertainty: top hypothesis (${top.barrier}: ${(top.prob * 100).toFixed(1)}%) and runner-up (${second.barrier}: ${(second.prob * 100).toFixed(1)}%) are too close or conflict. Model probabilities are heuristic priors, NOT proven accuracy.`
+        : `Moderate margin (${(margin * 100).toFixed(1)} pp gap between ${(top.prob * 100).toFixed(1)}% and ${(second.prob * 100).toFixed(1)}%). Probabilities reflect heuristic likelihood weights pending empirical calibration in the proposed pilot (n = 20–30 students).`;
+
+  const recommendedNextAction =
+    diagnosisStatus === "insufficient"
+      ? "Run the next single-factor controlled check before offering hints or corrective feedback."
+      : diagnosisStatus === "ambiguous"
+        ? "Escalate to Teacher Review to inspect attempt evidence and choose the right support — do not force a single automated label."
+        : `Deliver targeted ${primaryBarrier ?? top.barrier} support, then confirm transfer on a fresh unhinted English question with different numbers.`;
+
+  const confidenceLabel: import("@/types/domain").WhyDiagnosisReport["confidenceLabel"] =
+    diagnosisStatus === "insufficient"
+      ? "Insufficient"
+      : diagnosisStatus === "ambiguous"
+        ? "Uncertain / Mixed"
+        : diagnosisStatus === "tentative"
+          ? "Moderate"
+          : "Strong (Heuristic)";
+
+  return {
+    supportingEvidence: supporting,
+    contradictoryEvidence: contradictory,
+    alternativeExplanations: alternatives,
+    remainingUncertainty: uncertaintyText,
+    recommendedNextAction,
+    confidenceLabel,
+  };
+}
+
+/**
+ * Evaluates a student's "Teach It Back" explanation deterministically
+ * (never penalizes grammar, accent, or English fluency!).
+ * Checks physics concepts, inverse mass relationship, and common misconceptions in EN/TE/mixed.
+ */
+export function evaluateTeachBackDeterministic(
+  transcript: string,
+  inputMode: "text" | "voice" = "text"
+): import("@/types/domain").TeachBackEvaluation {
+  const t = transcript.toLowerCase();
+  const concepts: string[] = [];
+  const correct: string[] = [];
+  const missing: string[] = [];
+  const misconceptions: string[] = [];
+
+  if (/force|బలం|push|నెట్ట|f_net|net force|ఫలిత బలం/.test(t)) {
+    concepts.push("Net / Applied Force (బలం)");
+  }
+  if (/mass|ద్రవ్యరాశి|heavier|heavy|lighter|బరువ|బరువు|weight/.test(t)) {
+    concepts.push("Mass / Heaviness (ద్రవ్యరాశి)");
+  }
+  if (/accel|త్వరణం|speed up|slow|వేగం మార|faster|slower|తక్కువ|ఎక్కువ/.test(t)) {
+    concepts.push("Acceleration / Speed change (త్వరణం)");
+  }
+  if (/inertia|జడత్వం|resist|వ్యతిరేకి/.test(t)) {
+    concepts.push("Inertia (జడత్వం)");
+  }
+  if (/friction|ఘర్షణ/.test(t)) {
+    concepts.push("Friction (ఘర్షణ)");
+  }
+  if (/a\s*=\s*f\s*\/\s*m|f\s*=\s*m\s*[*·x]?\s*a|divide|భాగించ|inverse|విలోమ/.test(t)) {
+    concepts.push("Inverse / Proportional relation (a = F/m)");
+  }
+
+  // Check core Newton's 2nd Law intuition: heavier -> smaller acceleration / slower to speed up
+  const heavierSlower =
+    /(heavier|more mass|bigger mass|larger mass|loaded|బరువైన|ఎక్కువ ద్రవ్యరాశి|బరువు పెరిగి).{0,45}(less|lower|smaller|slower|harder|decreas|half|తక్కువ|తగ్గుతుంది|నెమ్మది)/.test(t) ||
+    /(less|smaller|తక్కువ).{0,35}(accel|త్వరణం).{0,35}(heavier|more mass|బరువ)/.test(t) ||
+    /inverse|విలోమ/.test(t);
+
+  const heavierFasterTrap =
+    /(heavier|more mass|bigger mass|బరువైన|ఎక్కువ ద్రవ్యరాశి).{0,35}(faster|more accel|higher accel|bigger accel|వేగంగా|ఎక్కువ త్వరణం)/.test(t) &&
+    !/not |never|doesn't|కాదు|ఎప్పుడూ/.test(t);
+
+  const sameRateTrap =
+    /(same accel|equal accel|no change in accel|ఒకే త్వరణం)/.test(t);
+
+  if (heavierSlower) {
+    correct.push("You correctly explained that larger mass leads to smaller acceleration for the same force.");
+  }
+  if (/(friction|ఘర్షణ).{0,35}(oppos|subtract|against|reduce|వ్యతిరేక|తీసివే)/.test(t)) {
+    correct.push("You noted that opposing friction reduces the net force.");
+  }
+  if (/same force|ఒకే బలం|constant force/.test(t)) {
+    correct.push("You kept the applied/net force fixed when comparing two masses.");
+  }
+
+  if (heavierFasterTrap) {
+    misconceptions.push("Common misconception spotted: a heavier object does NOT accelerate faster under the same net force — greater mass means greater inertia, so acceleration decreases.");
+  }
+  if (sameRateTrap) {
+    misconceptions.push("Two different masses do NOT have the same acceleration under the same force (a = F_net / m).");
+  }
+
+  if (!heavierSlower) {
+    missing.push("State clearly what happens to acceleration when mass increases while force stays the same (it decreases).");
+  }
+  if (!/a\s*=\s*f\s*\/\s*m|f\s*=\s*m\s*[*·x]?\s*a|divide|భాగించ|inverse|విలోమ/.test(t)) {
+    missing.push("Link your intuition to a = F_net / m (dividing the same force by a larger mass gives a smaller number).");
+  }
+  if (!/inertia|జడత్వం|resist/.test(t)) {
+    missing.push("Optional bonus link: mention inertia (జడత్వం) — mass measures resistance to changing motion.");
+  }
+
+  return {
+    conceptsMentioned: concepts,
+    missingRelationships: missing,
+    possibleMisconceptions: misconceptions,
+    correctReasoning: correct,
+    suggestedImprovementEn: heavierSlower
+      ? "Strong intuition! Add one quick numerical example (20 N ÷ 5 kg = 4 m/s² vs 20 N ÷ 10 kg = 2 m/s²) to make your explanation airtight."
+      : "Try starting with a real example: pushing an empty autorickshaw vs a loaded one with the exact same push — which picks up speed faster, and why?",
+    suggestedImprovementTe: heavierSlower
+      ? "చక్కని అవగాహన! ఒక చిన్న ఉదాహరణ జోడించండి: 20 N ÷ 5 kg = 4 మీ/సె², 20 N ÷ 10 kg = 2 మీ/సె²."
+      : "ఒక నిజ జీవిత ఉదాహరణతో చెప్పండి: ఒకే బలంతో ఖాళీ ఆటోను, బరువైన ఆటోను నెడితే ఏది త్వరగా వేగం పుంజుకుంటుంది?",
+    fluencyNotice: "Graded purely on physics concepts and relationships — grammar, spelling, accent, and Telugu/English code-switching are never penalized.",
+    speechUncertaintyNote:
+      inputMode === "voice"
+        ? "Voice transcript was produced by your browser's speech recognition; please verify technical terms like 'acceleration' or 'త్వరణం' before relying on this feedback so recognition errors aren't confused with physics gaps."
+        : undefined,
+    generationOrigin: "curated",
+  };
+}

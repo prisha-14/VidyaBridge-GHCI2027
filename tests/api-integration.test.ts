@@ -317,4 +317,76 @@ describe("Phase 1 API Integration & Rate Limiting", () => {
     expect(patchData.review.status).toBe("resolved");
     expect(patchData.review.overrideBarrier).toBe("MATH");
   });
+
+  it("supports Doubt Commons creation, upvote deduplication, verification, and Teach-It-Back consent", async () => {
+    const { GET: listDoubts, POST: postDoubt } = await import("@/app/api/doubts/route");
+    const { PATCH: patchDoubt } = await import("@/app/api/doubts/[id]/route");
+    const { POST: teachBack } = await import("@/app/api/teach-back/route");
+
+    const seedRes = await listDoubts();
+    const seedJson = await seedRes.json();
+    expect(seedJson.doubts.length).toBeGreaterThanOrEqual(3);
+
+    const createRes = await postDoubt(
+      jsonReq("http://localhost/api/doubts", "POST", {
+        topic: "Net Force & Friction",
+        questionText: "Why do opposing forces subtract instead of adding?",
+        language: "en",
+        authorLearnerId: "learner_guest_real",
+      })
+    );
+    expect(createRes.status).toBe(201);
+    const { doubt } = await createRes.json();
+
+    // Upvote twice from same voter should only increment once
+    const u1 = await patchDoubt(
+      jsonReq(`http://localhost/api/doubts/${doubt.id}`, "PATCH", { action: "upvote", voterId: "v1" }),
+      { params: Promise.resolve({ id: doubt.id }) }
+    );
+    const u1Json = await u1.json();
+    expect(u1Json.doubt.sameDoubtCount).toBe(2);
+
+    const u2 = await patchDoubt(
+      jsonReq(`http://localhost/api/doubts/${doubt.id}`, "PATCH", { action: "upvote", voterId: "v1" }),
+      { params: Promise.resolve({ id: doubt.id }) }
+    );
+    const u2Json = await u2.json();
+    expect(u2Json.doubt.sameDoubtCount).toBe(2);
+
+    // Teacher-verified answer
+    const vRes = await patchDoubt(
+      jsonReq(`http://localhost/api/doubts/${doubt.id}`, "PATCH", {
+        action: "answer",
+        role: "teacher",
+        authorLabel: "Prof. Rao",
+        content: "Because vectors pointing in opposite directions cancel each other.",
+      }),
+      { params: Promise.resolve({ id: doubt.id }) }
+    );
+    const vJson = await vRes.json();
+    expect(vJson.doubt.status).toBe("verified");
+    expect(vJson.doubt.answers[0].labelKind).toBe("teacher_verified");
+
+    // Teach It Back requires explicit consent for voice mode
+    const denyRes = await teachBack(
+      jsonReq("http://localhost/api/teach-back", "POST", {
+        transcript: "Heavier cart accelerates slower",
+        inputMode: "voice",
+        voiceConsentConfirmed: false,
+      })
+    );
+    expect(denyRes.status).toBe(400);
+
+    const okRes = await teachBack(
+      jsonReq("http://localhost/api/teach-back", "POST", {
+        transcript: "Same force on a heavier object causes smaller acceleration because a = F/m",
+        inputMode: "voice",
+        voiceConsentConfirmed: true,
+      })
+    );
+    expect(okRes.status).toBe(200);
+    const okJson = await okRes.json();
+    expect(okJson.evaluation.possibleMisconceptions).toHaveLength(0);
+    expect(okJson.evaluation.speechUncertaintyNote).toBeTruthy();
+  });
 });

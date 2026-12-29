@@ -59,16 +59,16 @@ export function AccessibilityDrawer() {
         <fieldset className="space-y-2">
           <legend className="text-sm font-semibold flex items-center gap-2">
             <Type className="w-4 h-4" aria-hidden="true" />
-            <span>Text Size (Telugu line-height auto-adjusts to 1.8)</span>
+            <span>Text Size up to 200% (Telugu line-height stays 1.8)</span>
           </legend>
-          <div className="grid grid-cols-4 gap-2">
-            {([100, 115, 130, 150] as const).map((scale) => (
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+            {([100, 115, 130, 150, 175, 200] as const).map((scale) => (
               <button
                 key={scale}
                 type="button"
                 aria-pressed={prefs.fontScale === scale}
                 onClick={() => void updatePrefs({ fontScale: scale })}
-                className="py-2.5 rounded-lg border text-sm font-semibold cursor-pointer"
+                className="py-2 rounded-lg border text-sm font-semibold cursor-pointer"
                 style={{
                   backgroundColor:
                     prefs.fontScale === scale ? "var(--vb-cobalt-action)" : "var(--vb-surface-muted)",

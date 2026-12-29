@@ -165,7 +165,7 @@ export function BeforeAfterCard({
           <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </Link>
         <Link href="/compare" className="vb-btn-secondary">
-          Compare All 3 Students
+          Open Live Diagnostic Demo
         </Link>
         {onRestart && (
           <button type="button" onClick={onRestart} className="vb-btn-secondary">

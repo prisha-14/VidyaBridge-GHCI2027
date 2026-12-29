@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   BookOpen,
@@ -9,6 +10,7 @@ import {
   ClipboardCheck,
   Download,
   FileUp,
+  Network,
   Search,
   Trash2,
   Upload,
@@ -20,23 +22,34 @@ import {
   saveOfflinePack,
 } from "@/lib/offline/db";
 import { PRE_POST_CHECK_ITEMS } from "@/lib/data/seed";
+import { KnowledgeGraph } from "@/components/learn/KnowledgeGraph";
+import { OfflineManagerCard } from "@/components/learn/OfflineManagerCard";
 import type {
   CourseMaterial,
   DocumentChunk,
   GlossaryTerm,
+  LearningDnaRecord,
   Lesson,
   OfflineLessonPack,
 } from "@/types/domain";
 
-export default function LearnHubPage() {
+function LearnHubInner() {
   const { learner, isOnline, announce } = useApp();
-  const [tab, setTab] = useState<"lessons" | "glossary" | "upload" | "prepost">("lessons");
+  const searchParams = useSearchParams();
+  const initialTab = searchParams.get("tab");
+  const validTab =
+    initialTab === "glossary" || initialTab === "graph" || initialTab === "upload" || initialTab === "prepost"
+      ? initialTab
+      : "lessons";
+  const [tab, setTab] = useState<"lessons" | "graph" | "glossary" | "upload" | "prepost">(validTab);
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [materials, setMaterials] = useState<Array<CourseMaterial & { chunkCount?: number }>>([]);
   const [glossary, setGlossary] = useState<GlossaryTerm[]>([]);
+  const [dna, setDna] = useState<LearningDnaRecord[]>([]);
   const [glossaryQuery, setGlossaryQuery] = useState("");
   const [savedPackIds, setSavedPackIds] = useState<Set<string>>(new Set());
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [uploadStage, setUploadStage] = useState<number>(0);
 
   // PDF upload & grounded Q&A state
   const [uploading, setUploading] = useState(false);
@@ -59,6 +72,8 @@ export default function LearnHubPage() {
   const [checkMode, setCheckMode] = useState<"pre" | "post">("pre");
   const [checkAnswers, setCheckAnswers] = useState<Record<string, string>>({});
   const [checkScores, setCheckScores] = useState<{ pre?: number; post?: number }>({});
+
+  const learnerId = learner?.id;
 
   useEffect(() => {
     void (async () => {
@@ -84,6 +99,13 @@ export default function LearnHubPage() {
             const gd = (await gRes.json()) as { terms: GlossaryTerm[] };
             setGlossary(gd.terms);
           }
+          if (learnerId) {
+            const dnaRes = await fetch(`/api/profile/${learnerId}/dna`);
+            if (dnaRes.ok) {
+              const dd = (await dnaRes.json()) as { dna?: LearningDnaRecord[] };
+              setDna(dd.dna ?? []);
+            }
+          }
           return;
         } catch {
           // fall back to IndexedDB
@@ -105,7 +127,7 @@ export default function LearnHubPage() {
         Array.from(glossaryMap.values()).sort((a, b) => a.termEn.localeCompare(b.termEn))
       );
     })();
-  }, []);
+  }, [learnerId]);
 
   const handleDownloadPack = async (lessonId: string) => {
     setDownloadingId(lessonId);
@@ -141,21 +163,29 @@ export default function LearnHubPage() {
     setUploading(true);
     setUploadError(null);
     setUploadResult(null);
+    setUploadStage(1);
     const fd = new FormData();
     fd.append("file", file);
     if (learner) fd.append("learnerId", learner.id);
+
+    const timer = setInterval(() => {
+      setUploadStage((s) => (s < 6 ? s + 1 : s));
+    }, 850);
 
     try {
       const res = await fetch("/api/materials/upload", { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Upload failed.");
+      setUploadStage(7);
       setUploadResult(data);
       setMaterials((prev) => [{ ...data.material, chunkCount: data.chunks.length }, ...prev]);
       announce(`Processed ${data.material.title} into ${data.chunks.length} grounded chunks.`);
       formEl.reset();
     } catch (err) {
+      setUploadStage(0);
       setUploadError(err instanceof Error ? err.message : "Upload failed.");
     } finally {
+      clearInterval(timer);
       setUploading(false);
     }
   };
@@ -187,7 +217,8 @@ export default function LearnHubPage() {
       {/* Tabs */}
       <div className="flex flex-wrap gap-2 border-b pb-3" style={{ borderColor: "var(--vb-border)" }} role="tablist" aria-label="Learning hub sections">
         {[
-          { id: "lessons", label: "Lessons & Offline Packs", icon: BookOpen },
+          { id: "lessons", label: "Lessons & Offline", icon: BookOpen },
+          { id: "graph", label: "Knowledge Graph", icon: Network },
           { id: "glossary", label: `Bilingual Glossary (${glossary.length})`, icon: Search },
           { id: "upload", label: "Upload Course PDF", icon: FileUp },
           { id: "prepost", label: "3-Item Pre/Post Check", icon: ClipboardCheck },
@@ -277,6 +308,11 @@ export default function LearnHubPage() {
             })}
           </div>
 
+          <OfflineManagerCard
+            downloading={downloadingId === "lesson_newton_2nd"}
+            onDownloadSample={() => handleDownloadPack("lesson_newton_2nd")}
+          />
+
           {materials.length > 0 && (
             <section className="space-y-3">
               <h2 className="text-lg font-semibold">Course Sources &amp; Attribution</h2>
@@ -295,6 +331,9 @@ export default function LearnHubPage() {
           )}
         </div>
       )}
+
+      {/* KNOWLEDGE GRAPH TAB */}
+      {tab === "graph" && <KnowledgeGraph dna={dna} glossary={glossary} />}
 
       {/* BILINGUAL GLOSSARY TAB */}
       {tab === "glossary" && (
@@ -385,10 +424,62 @@ export default function LearnHubPage() {
                 {uploadError}
               </p>
             )}
-            <button type="submit" disabled={uploading || !isOnline} className="vb-btn-primary">
-              <Upload className="w-4 h-4" aria-hidden="true" />
-              <span>{uploading ? "Extracting & Indexing…" : "Upload & Extract Chunks"}</span>
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button type="submit" disabled={uploading || !isOnline} className="vb-btn-primary">
+                <Upload className="w-4 h-4" aria-hidden="true" />
+                <span>{uploading ? "Processing Pipeline…" : "Upload & Extract Chunks"}</span>
+              </button>
+              <button
+                type="button"
+                className="vb-btn-secondary"
+                onClick={async () => {
+                  setUploadError(null);
+                  setUploadStage(7);
+                  const res = await fetch("/api/lessons/lesson_newton_2nd");
+                  if (res.ok) {
+                    const data = await res.json();
+                    setUploadResult({
+                      material: data.material,
+                      chunks: data.chunks,
+                      extractorUsed: "preloaded_openstax_ch5",
+                      suggestedGlossaryCount: data.glossary.length,
+                    });
+                  }
+                }}
+              >
+                Load Sample Chapter (OpenStax Ch. 5)
+              </button>
+            </div>
+
+            {uploadStage > 0 && (
+              <ol className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-2 text-[11px]" aria-label="PDF processing stages">
+                {[
+                  { label: "1. Extracting content", auto: true },
+                  { label: "2. Identifying concepts", auto: true },
+                  { label: "3. Mapping prerequisites (curated graph)", auto: false },
+                  { label: "4. Extracting vocabulary (Gemini)", auto: true },
+                  { label: "5. Generating bilingual notes (Gemini)", auto: true },
+                  { label: "6. Creating variants (curated / live)", auto: false },
+                  { label: "7. Validating physics math (deterministic)", auto: false },
+                ].map((stage, idx) => {
+                  const done = uploadStage > idx + 1 || (!uploading && uploadStage === 7);
+                  const active = uploading && uploadStage === idx + 1;
+                  return (
+                    <li
+                      key={stage.label}
+                      className="px-2.5 py-2 rounded-lg border font-medium"
+                      style={{
+                        borderColor: done ? "var(--vb-sage)" : active ? "var(--vb-cobalt-action)" : "var(--vb-border)",
+                        backgroundColor: done ? "var(--vb-sage-soft)" : active ? "var(--vb-cobalt-soft)" : "var(--vb-surface-muted)",
+                        color: done ? "var(--vb-sage)" : active ? "var(--vb-cobalt-action)" : "var(--vb-ink-muted)",
+                      }}
+                    >
+                      {done ? `✓ ${stage.label}` : stage.label}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
           </form>
 
           {uploadResult && (
@@ -564,5 +655,13 @@ export default function LearnHubPage() {
         </section>
       )}
     </main>
+  );
+}
+
+export default function LearnHubPage() {
+  return (
+    <Suspense fallback={<main className="max-w-7xl mx-auto p-8 text-sm">Loading Learning Hub…</main>}>
+      <LearnHubInner />
+    </Suspense>
   );
 }

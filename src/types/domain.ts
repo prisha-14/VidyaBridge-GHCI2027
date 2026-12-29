@@ -61,7 +61,7 @@ export type VerifierStatus = "passed" | "rejected" | "needs_check";
 export type ReviewStatus = "ai_draft" | "native_reviewed" | "teacher_verified";
 
 export interface AccessibilityPrefs {
-  fontScale: 100 | 115 | 130 | 150;
+  fontScale: 100 | 115 | 130 | 150 | 175 | 200;
   theme: "light" | "dark" | "system";
   highContrast: boolean;
   dyslexiaSpacing: boolean;
@@ -447,4 +447,53 @@ export interface DemoPersonaSpec {
     >
   >;
   reassessmentOptionId: string;
+}
+
+export interface WhyDiagnosisReport {
+  supportingEvidence: string[];
+  contradictoryEvidence: string[];
+  alternativeExplanations: string[];
+  remainingUncertainty: string;
+  recommendedNextAction: string;
+  confidenceLabel: "Insufficient" | "Uncertain / Mixed" | "Moderate" | "Strong (Heuristic)";
+}
+
+export interface TeachBackEvaluation {
+  conceptsMentioned: string[];
+  missingRelationships: string[];
+  possibleMisconceptions: string[];
+  correctReasoning: string[];
+  suggestedImprovementEn: string;
+  suggestedImprovementTe: string;
+  fluencyNotice: string;
+  speechUncertaintyNote?: string;
+  generationOrigin: GenerationOrigin;
+}
+
+export interface DoubtAnswer {
+  id: string;
+  authorLabel: string;
+  role: "student" | "teacher" | "ai";
+  labelKind: "ai_generated" | "community_answer" | "teacher_verified";
+  content: string;
+  language: LanguageCode;
+  verifiedBy?: string;
+  createdAt: string;
+}
+
+export interface DoubtItem {
+  id: string;
+  lessonId: string;
+  topic: string;
+  authorLearnerId?: string;
+  anonymousToClassmates: boolean;
+  questionText: string;
+  language: LanguageCode;
+  sameDoubtCount: number;
+  sameDoubtVoterIds: string[];
+  answers: DoubtAnswer[];
+  status: "open" | "verified" | "merged" | "hidden";
+  mergedIntoId?: string;
+  isSample?: boolean;
+  createdAt: string;
 }

@@ -1,9 +1,11 @@
 /* VidyaBridge Lightweight Vanilla Service Worker (no bundler-plugin fragility) */
-const CACHE_NAME = "vidyabridge-shell-v2";
+const CACHE_NAME = "vidyabridge-shell-v3";
 const CORE_SHELL = [
   "/",
   "/learn",
   "/compare",
+  "/playground",
+  "/doubts",
   "/profile",
   "/onboarding",
   "/teacher",

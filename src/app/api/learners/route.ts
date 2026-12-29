@@ -13,7 +13,16 @@ const CreateLearnerSchema = z.object({
   shareAnonymizedConsent: z.boolean().default(false),
   accessibilityPrefs: z
     .object({
-      fontScale: z.union([z.literal(100), z.literal(115), z.literal(130), z.literal(150)]).default(100),
+      fontScale: z
+        .union([
+          z.literal(100),
+          z.literal(115),
+          z.literal(130),
+          z.literal(150),
+          z.literal(175),
+          z.literal(200),
+        ])
+        .default(100),
       theme: z.enum(["light", "dark", "system"]).default("light"),
       highContrast: z.boolean().default(false),
       dyslexiaSpacing: z.boolean().default(false),

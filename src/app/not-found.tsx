@@ -11,7 +11,7 @@ export default function NotFound() {
         Page not found
       </h1>
       <p className="text-sm sm:text-base" style={{ color: "var(--vb-ink-muted)" }}>
-        That lesson or route doesn’t exist in this VidyaBridge workspace. Return to the Learning Hub or run the 3-Student Diagnostic Demo.
+        That lesson or route doesn’t exist in this VidyaBridge workspace. Return to the Learning Hub or open the Live Diagnostic Demo.
       </p>
       <div className="flex flex-wrap justify-center gap-3 pt-2">
         <Link href="/learn" className="vb-btn-primary">
@@ -19,7 +19,7 @@ export default function NotFound() {
           <span>Back to Learning Hub</span>
         </Link>
         <Link href="/compare" className="vb-btn-secondary">
-          3-Student Demo
+          Live Diagnostic Demo
         </Link>
       </div>
     </main>

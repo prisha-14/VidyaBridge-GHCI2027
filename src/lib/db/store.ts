@@ -5,6 +5,7 @@ import type {
   CourseMaterial,
   DiagnosticSession,
   DocumentChunk,
+  DoubtItem,
   GlossaryTerm,
   InterventionRecord,
   Learner,
@@ -24,6 +25,7 @@ import {
   SEED_MATERIALS,
   SEED_QUESTIONS,
 } from "@/lib/data/seed";
+import { SEED_DOUBTS } from "@/lib/data/doubts-seed";
 import { isGeminiConfigured, getGeminiModelName } from "@/lib/ai/gemini";
 import { isSupabaseConfigured, supabaseStore } from "@/lib/db/supabase-store";
 
@@ -40,6 +42,7 @@ interface LocalDbSnapshot {
   dna: LearningDnaRecord[];
   reviews: TeacherReview[];
   tutorMessages: TutorMessage[];
+  doubts?: DoubtItem[];
 }
 
 function getDataPaths() {
@@ -65,6 +68,7 @@ function createSeedSnapshot(): LocalDbSnapshot {
     dna: structuredClone(SEED_INITIAL_DNA),
     reviews: [],
     tutorMessages: [],
+    doubts: structuredClone(SEED_DOUBTS),
   };
 }
 
@@ -309,5 +313,25 @@ export const store = {
     db.tutorMessages.push(m);
     saveLocal(db);
     return m;
+  },
+
+  async listDoubts(): Promise<DoubtItem[]> {
+    if (isSupabaseConfigured()) return supabaseStore.listDoubts();
+    const db = loadLocal();
+    if (!db.doubts || db.doubts.length === 0) {
+      db.doubts = structuredClone(SEED_DOUBTS);
+      saveLocal(db);
+    }
+    return [...db.doubts].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+  async upsertDoubt(d: DoubtItem): Promise<DoubtItem> {
+    if (isSupabaseConfigured()) return supabaseStore.upsertDoubt(d);
+    const db = loadLocal();
+    if (!db.doubts) db.doubts = structuredClone(SEED_DOUBTS);
+    const idx = db.doubts.findIndex((x) => x.id === d.id);
+    if (idx >= 0) db.doubts[idx] = d;
+    else db.doubts.unshift(d);
+    saveLocal(db);
+    return d;
   },
 };

@@ -9,7 +9,14 @@ const PatchLearnerSchema = z.object({
   shareAnonymizedConsent: z.boolean().optional(),
   accessibilityPrefs: z
     .object({
-      fontScale: z.union([z.literal(100), z.literal(115), z.literal(130), z.literal(150)]),
+      fontScale: z.union([
+        z.literal(100),
+        z.literal(115),
+        z.literal(130),
+        z.literal(150),
+        z.literal(175),
+        z.literal(200),
+      ]),
       theme: z.enum(["light", "dark", "system"]),
       highContrast: z.boolean(),
       dyslexiaSpacing: z.boolean(),

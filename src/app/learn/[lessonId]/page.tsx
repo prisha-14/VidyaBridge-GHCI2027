@@ -65,6 +65,9 @@ import { FreeBodyDiagram } from "@/components/physics/FreeBodyDiagram";
 import { InterventionPanel } from "@/components/diagnostic/InterventionPanel";
 import { BeforeAfterCard } from "@/components/diagnostic/BeforeAfterCard";
 import { TutorDrawer } from "@/components/diagnostic/TutorDrawer";
+import { WhyThisDiagnosis } from "@/components/diagnostic/WhyThisDiagnosis";
+import { TeachItBack } from "@/components/diagnostic/TeachItBack";
+import { ClickableBilingualText } from "@/components/learn/BilingualTermText";
 
 export default function DiagnosticStudioPage() {
   const params = useParams<{ lessonId: string }>();
@@ -871,8 +874,14 @@ export default function DiagnosticStudioPage() {
                   <BookOpen className="w-4 h-4" aria-hidden="true" />
                   {material?.title.slice(0, 42)}…
                 </span>
-                <div className="flex gap-1 text-xs">
-                  {(["en", "bilingual", "te"] as const).map((code) => (
+                <div className="flex flex-wrap gap-1 text-xs" role="group" aria-label="Reading mode">
+                  {(
+                    [
+                      ["te", "తెలుగు + EN terms"],
+                      ["bilingual", "Side-by-side"],
+                      ["en", "EN Exam Mode"],
+                    ] as const
+                  ).map(([code, lbl]) => (
                     <button
                       key={code}
                       type="button"
@@ -885,7 +894,7 @@ export default function DiagnosticStudioPage() {
                         color: passageLang === code ? "var(--vb-cobalt-action)" : "var(--vb-ink-muted)",
                       }}
                     >
-                      {code === "bilingual" ? "EN+తె" : code === "te" ? "తెలుగు" : "EN"}
+                      {lbl}
                     </button>
                   ))}
                 </div>
@@ -932,12 +941,35 @@ export default function DiagnosticStudioPage() {
                       </div>
                     </div>
                     <h2 className="font-semibold text-base">{chunk.heading}</h2>
-                    {passageLang !== "te" && (
-                      <p className="text-sm leading-relaxed">{chunk.contentEn}</p>
+                    {passageLang === "te" && chunk.contentLocalized.te && (
+                      <>
+                        <p className="text-sm font-telugu leading-relaxed p-2.5 rounded-lg" lang="te" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+                          {chunk.contentLocalized.te}
+                        </p>
+                        <div className="flex flex-wrap gap-1 text-[11px]" style={{ color: "var(--vb-ink-muted)" }}>
+                          {chunk.conceptTags.map((t) => (
+                            <span key={t} className="px-1.5 py-0.5 rounded border" style={{ borderColor: "var(--vb-border)" }}>
+                              {t.replace(/_/g, " ")}
+                            </span>
+                          ))}
+                        </div>
+                      </>
                     )}
-                    {passageLang !== "en" && chunk.contentLocalized.te && (
-                      <p className="text-sm font-telugu leading-relaxed p-2.5 rounded-lg" lang="te" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
-                        {chunk.contentLocalized.te}
+                    {passageLang === "bilingual" && (
+                      <div className="grid sm:grid-cols-2 gap-2.5">
+                        <p className="text-sm leading-relaxed">
+                          <ClickableBilingualText text={chunk.contentEn} glossary={glossary} />
+                        </p>
+                        {chunk.contentLocalized.te && (
+                          <p className="text-sm font-telugu leading-relaxed p-2.5 rounded-lg" lang="te" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+                            {chunk.contentLocalized.te}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    {passageLang === "en" && (
+                      <p className="text-sm leading-relaxed">
+                        <ClickableBilingualText text={chunk.contentEn} glossary={glossary} />
                       </p>
                     )}
                   </article>
@@ -974,6 +1006,8 @@ export default function DiagnosticStudioPage() {
                 primaryBarrier={session.primaryBarrier}
                 probesCompleted={session.beliefState.probesCompleted}
               />
+
+              <WhyThisDiagnosis session={session} attempts={attempts} />
 
               <div className="space-y-2 border-t pt-4" style={{ borderColor: "var(--vb-border)" }}>
                 <h3 className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--vb-ink-muted)" }}>
@@ -1180,6 +1214,40 @@ export default function DiagnosticStudioPage() {
                     <span>Guessing</span>
                     <span>Very sure</span>
                   </div>
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      aria-pressed={confidence === 1}
+                      onClick={() => {
+                        setConfidence(1);
+                        setReasoning((r) => (r.trim() ? r : "I guessed"));
+                      }}
+                      className="px-2 py-1 rounded border text-[11px] font-semibold cursor-pointer"
+                      style={{
+                        borderColor: confidence === 1 ? "var(--vb-amber)" : "var(--vb-border)",
+                        backgroundColor: confidence === 1 ? "var(--vb-amber-soft)" : "var(--vb-surface)",
+                        color: confidence === 1 ? "#78350F" : "var(--vb-ink-muted)",
+                      }}
+                    >
+                      I guessed
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={confidence === 2}
+                      onClick={() => {
+                        setConfidence(2);
+                        setReasoning((r) => (r.trim() ? r : "I am not sure"));
+                      }}
+                      className="px-2 py-1 rounded border text-[11px] font-semibold cursor-pointer"
+                      style={{
+                        borderColor: confidence === 2 ? "var(--vb-cobalt-action)" : "var(--vb-border)",
+                        backgroundColor: confidence === 2 ? "var(--vb-cobalt-soft)" : "var(--vb-surface)",
+                        color: confidence === 2 ? "var(--vb-cobalt-action)" : "var(--vb-ink-muted)",
+                      }}
+                    >
+                      I am not sure
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
@@ -1312,6 +1380,9 @@ export default function DiagnosticStudioPage() {
           )}
         </section>
       </div>
+
+      {/* Section 10: Voice / Text Teach It Back */}
+      <TeachItBack />
 
       {session && (
         <TutorDrawer

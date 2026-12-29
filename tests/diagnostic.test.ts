@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   applyBaselineAttempt,
   applyProbeOutcome,
+  buildWhyThisDiagnosis,
   computeDnaUpdates,
   createInitialBeliefState,
   decayBarrierAfterFailedReassessment,
   evaluateDiagnosis,
+  evaluateTeachBackDeterministic,
   extractDeterministicCues,
   selectNextProbe,
 } from "@/lib/diagnostic/engine";
@@ -109,5 +111,47 @@ describe("Counterfactual Learning Diagnostic Engine", () => {
     const vocab = dna.find((d) => d.dimension === "VOCAB");
     expect(vocab?.masteryScore).toBe(64); // 50 + 14 conservative gain
     expect(vocab?.evidenceCount).toBe(1);
+  });
+
+  it("builds transparent Why-This-Diagnosis reports including guessing & contradictory signals", () => {
+    let s = createInitialBeliefState();
+    s = applyBaselineAttempt(s, "added_friction", [], false);
+    s = applyProbeOutcome(s, "telugu_parallel", true);
+    s = applyProbeOutcome(s, "visual_fbd", false);
+    s = applyProbeOutcome(s, "concept_contrast", false);
+    const ev = evaluateDiagnosis(s, false);
+
+    const report = buildWhyThisDiagnosis({
+      beliefState: s,
+      diagnosisStatus: ev.status,
+      primaryBarrier: ev.primaryBarrier,
+      secondaryBarrier: ev.secondaryBarrier,
+      baselineCorrect: false,
+      attempts: [{ stage: "baseline", isCorrect: false, confidenceRating: 1 }],
+    });
+
+    expect(report.confidenceLabel).toBe("Uncertain / Mixed");
+    expect(report.contradictoryEvidence.length).toBeGreaterThanOrEqual(2);
+    expect(report.alternativeExplanations.length).toBeGreaterThanOrEqual(2);
+    expect(report.remainingUncertainty).toMatch(/NOT proven accuracy/i);
+  });
+
+  it("evaluates bilingual Teach-It-Back explanations without penalizing fluency", () => {
+    const goodTe = evaluateTeachBackDeterministic(
+      "ఒకే బలంతో బరువైన ఆటోను నెడితే త్వరణం తక్కువ ఉంటుంది. a = F/m కాబట్టి.",
+      "voice"
+    );
+    expect(goodTe.conceptsMentioned.length).toBeGreaterThanOrEqual(3);
+    expect(goodTe.correctReasoning.length).toBeGreaterThanOrEqual(1);
+    expect(goodTe.possibleMisconceptions).toHaveLength(0);
+    expect(goodTe.speechUncertaintyNote).toBeTruthy();
+    expect(goodTe.fluencyNotice).toMatch(/never penalized/i);
+
+    const misconception = evaluateTeachBackDeterministic(
+      "A heavier cart accelerates faster when pushed with the same force.",
+      "text"
+    );
+    expect(misconception.possibleMisconceptions.length).toBeGreaterThanOrEqual(1);
+    expect(misconception.speechUncertaintyNote).toBeUndefined();
   });
 });

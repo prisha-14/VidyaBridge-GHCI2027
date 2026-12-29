@@ -4,6 +4,7 @@ import type {
   CourseMaterial,
   DiagnosticSession,
   DocumentChunk,
+  DoubtItem,
   GlossaryTerm,
   InterventionRecord,
   Learner,
@@ -608,5 +609,48 @@ export const supabaseStore = {
     });
     if (error) throw error;
     return m;
+  },
+  async listDoubts(): Promise<DoubtItem[]> {
+    const { data, error } = await getSupabaseAdmin()
+      .from("doubts")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((r) => ({
+      id: String(r.id),
+      lessonId: String(r.lesson_id),
+      topic: String(r.topic),
+      authorLearnerId: r.author_learner_id ? String(r.author_learner_id) : undefined,
+      anonymousToClassmates: Boolean(r.anonymous_to_classmates),
+      questionText: String(r.question_text),
+      language: r.language as DoubtItem["language"],
+      sameDoubtCount: Number(r.same_doubt_count ?? 1),
+      sameDoubtVoterIds: (r.same_doubt_voter_ids as string[]) ?? [],
+      answers: (r.answers_json as DoubtItem["answers"]) ?? [],
+      status: r.status as DoubtItem["status"],
+      mergedIntoId: r.merged_into_id ? String(r.merged_into_id) : undefined,
+      isSample: Boolean(r.is_sample),
+      createdAt: String(r.created_at),
+    }));
+  },
+  async upsertDoubt(d: DoubtItem): Promise<DoubtItem> {
+    const { error } = await getSupabaseAdmin().from("doubts").upsert({
+      id: d.id,
+      lesson_id: d.lessonId,
+      topic: d.topic,
+      author_learner_id: d.authorLearnerId ?? null,
+      anonymous_to_classmates: d.anonymousToClassmates,
+      question_text: d.questionText,
+      language: d.language,
+      same_doubt_count: d.sameDoubtCount,
+      same_doubt_voter_ids: d.sameDoubtVoterIds,
+      answers_json: d.answers,
+      status: d.status,
+      merged_into_id: d.mergedIntoId ?? null,
+      is_sample: Boolean(d.isSample),
+      created_at: d.createdAt,
+    });
+    if (error) throw error;
+    return d;
   },
 };
