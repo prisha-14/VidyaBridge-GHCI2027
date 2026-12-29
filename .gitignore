@@ -1,0 +1,31 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js build output
+/.next/
+/out/
+
+# Testing / logs
+/coverage
+*.log
+
+# Local env files (NEVER commit secrets)
+.env
+.env.*
+!.env.example
+
+# Vercel link metadata
+.vercel
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# Local runtime JSON store
+.data/
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
