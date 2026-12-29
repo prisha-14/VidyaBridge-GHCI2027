@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { AccessibilityPrefs, Learner, SystemStatus } from "@/types/domain";
 import { flushOfflineQueue, getPendingSyncCount } from "@/lib/offline/db";
 
@@ -41,6 +41,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
   const [a11yOpen, setA11yOpen] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  const prefsHydratedRef = useRef(false);
 
   const announce = useCallback((msg: string) => {
     setAnnouncement("");
@@ -76,10 +77,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     root.setAttribute("data-high-contrast", String(prefs.highContrast));
     root.setAttribute("data-dyslexia", String(prefs.dyslexiaSpacing));
     root.setAttribute("data-reduced-motion", String(prefs.reducedMotion));
-    try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-    } catch {
-      // ignore storage errors
+    if (prefsHydratedRef.current) {
+      try {
+        localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+      } catch {
+        // ignore storage errors
+      }
     }
   }, [prefs]);
 
@@ -92,6 +95,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (savedPrefs) setPrefs({ ...DEFAULT_PREFS, ...JSON.parse(savedPrefs) });
       } catch {
         // ignore
+      } finally {
+        prefsHydratedRef.current = true;
       }
     });
 

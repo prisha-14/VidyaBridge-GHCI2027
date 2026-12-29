@@ -20,7 +20,7 @@ export function DiagnosticTeaser() {
   const [selected, setSelected] = useState<string | null>(null);
 
   return (
-    <article className="vb-card p-6 sm:p-7 space-y-5">
+    <article className="vb-card min-w-0 p-6 sm:p-7 space-y-5">
       <div
         className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-tech"
         style={{ color: "var(--vb-ink-muted)" }}
@@ -37,7 +37,7 @@ export function DiagnosticTeaser() {
       </blockquote>
 
       {/* Four student avatars — diagnoses intentionally HIDDEN */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t" style={{ borderColor: "var(--vb-border)" }}>
+      <div className="vb-avatar-grid grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t" style={{ borderColor: "var(--vb-border)" }}>
         {AVATARS.map((s) => {
           const active = selected === s.name;
           return (

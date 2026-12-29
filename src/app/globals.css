@@ -350,21 +350,61 @@ dialog.vb-dialog::backdrop {
   :root[data-font-scale="200"] .vb-header-row {
     gap: 0.25rem;
   }
-  /* WCAG 1.4.10 Reflow at 200% text on 360px phones: keep real 200% prose while using fixed px outer gutters */
-  :root[data-font-scale="175"] main > section,
-  :root[data-font-scale="200"] main > section,
+  /* WCAG 1.4.10 Reflow at 200% text on 360px phones: keep real readable prose and prevent grid column blowout */
   :root[data-font-scale="175"] main,
-  :root[data-font-scale="200"] main {
+  :root[data-font-scale="200"] main,
+  :root[data-font-scale="175"] main > section,
+  :root[data-font-scale="200"] main > section {
     padding-inline: 12px;
+    min-width: 0;
+    max-width: 100%;
     overflow-wrap: break-word;
+  }
+  :root[data-font-scale="175"] main .grid > *,
+  :root[data-font-scale="200"] main .grid > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  :root[data-font-scale="175"] .vb-card,
+  :root[data-font-scale="200"] .vb-card,
+  :root[data-font-scale="175"] .vb-card-muted,
+  :root[data-font-scale="200"] .vb-card-muted {
+    padding: 14px !important;
+    min-width: 0;
+    max-width: 100%;
+  }
+  :root[data-font-scale="175"] .vb-avatar-grid,
+  :root[data-font-scale="200"] .vb-avatar-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  :root[data-font-scale="175"] .vb-btn-primary,
+  :root[data-font-scale="200"] .vb-btn-primary,
+  :root[data-font-scale="175"] .vb-btn-secondary,
+  :root[data-font-scale="200"] .vb-btn-secondary {
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+    padding: 10px 14px;
+    font-size: 16px;
   }
   :root[data-font-scale="175"] h1,
   :root[data-font-scale="200"] h1 {
-    font-size: clamp(22px, 10.5vw, 44px) !important;
+    font-size: clamp(22px, 10vw, 40px) !important;
+    overflow-wrap: break-word;
+  }
+  :root[data-font-scale="175"] h2,
+  :root[data-font-scale="200"] h2 {
+    font-size: clamp(20px, 7.5vw, 30px) !important;
+    overflow-wrap: break-word;
   }
   :root[data-font-scale="175"] p,
-  :root[data-font-scale="200"] p {
-    font-size: clamp(16px, 6vw, 24px) !important;
+  :root[data-font-scale="200"] p,
+  :root[data-font-scale="175"] blockquote,
+  :root[data-font-scale="200"] blockquote,
+  :root[data-font-scale="175"] li,
+  :root[data-font-scale="200"] li {
+    font-size: clamp(16px, 5.5vw, 22px) !important;
+    overflow-wrap: break-word;
   }
 }
 
