@@ -350,6 +350,22 @@ dialog.vb-dialog::backdrop {
   :root[data-font-scale="200"] .vb-header-row {
     gap: 0.25rem;
   }
+  /* WCAG 1.4.10 Reflow at 200% text on 360px phones: keep real 200% prose while using fixed px outer gutters */
+  :root[data-font-scale="175"] main > section,
+  :root[data-font-scale="200"] main > section,
+  :root[data-font-scale="175"] main,
+  :root[data-font-scale="200"] main {
+    padding-inline: 12px;
+    overflow-wrap: break-word;
+  }
+  :root[data-font-scale="175"] h1,
+  :root[data-font-scale="200"] h1 {
+    font-size: clamp(22px, 10.5vw, 44px) !important;
+  }
+  :root[data-font-scale="175"] p,
+  :root[data-font-scale="200"] p {
+    font-size: clamp(16px, 6vw, 24px) !important;
+  }
 }
 
 /* Keep badges from overflowing narrow viewports at 200% zoom */
