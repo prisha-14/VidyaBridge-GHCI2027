@@ -45,67 +45,67 @@ export function BeliefStateBars({
 
   const statusMeta =
     diagnosisStatus === "probable"
-      ? { label: "Probable Barrier", bg: "var(--vb-sage-soft)", fg: "var(--vb-sage)" }
+      ? { label: "Likely cause found", bg: "var(--vb-mint)", fg: "var(--vb-success)" }
       : diagnosisStatus === "tentative"
-        ? { label: "Tentative (Moderate Confidence)", bg: "var(--vb-amber-soft)", fg: "var(--vb-amber)" }
+        ? { label: "Moderate confidence", bg: "var(--vb-peach)", fg: "var(--vb-amber)" }
         : diagnosisStatus === "ambiguous"
-          ? { label: "Mixed Evidence → Teacher Review", bg: "var(--vb-crimson-soft)", fg: "var(--vb-crimson)" }
+          ? { label: "Mixed evidence · Teacher review", bg: "var(--vb-crimson-soft)", fg: "var(--vb-crimson)" }
           : diagnosisStatus === "no_barrier"
-            ? { label: "No Barrier Flagged", bg: "var(--vb-sage-soft)", fg: "var(--vb-sage)" }
-            : { label: `Collecting Evidence (${probesCompleted}/2+ probes)`, bg: "var(--vb-cobalt-soft)", fg: "var(--vb-cobalt-action)" };
+            ? { label: "No barrier detected", bg: "var(--vb-mint)", fg: "var(--vb-success)" }
+            : { label: `Checking evidence (${probesCompleted}/2+)`, bg: "var(--vb-lavender)", fg: "var(--vb-primary)" };
 
   return (
-    <div className="space-y-3" aria-live="polite">
+    <div className="space-y-3.5" aria-live="polite">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--vb-ink-muted)" }}>
-          Hypothesis Posterior
+        <span className="text-xs font-heading font-semibold" style={{ color: "var(--vb-ink-muted)" }}>
+          Evidence strength
         </span>
         <span className="vb-badge" style={{ backgroundColor: statusMeta.bg, color: statusMeta.fg }}>
           {statusMeta.label}
         </span>
       </div>
 
-      <div className={compact ? "space-y-2" : "space-y-2.5"}>
+      <div className={compact ? "space-y-2.5" : "space-y-3"}>
         {sorted.map((barrier) => {
           const meta = BARRIER_META[barrier];
           const prob = belief[barrier];
           const isTop = primaryBarrier === barrier && diagnosisStatus !== "insufficient";
           return (
-            <div key={barrier} className="space-y-1">
+            <div key={barrier} className="space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="flex items-center gap-1.5 font-medium">
+                <span className="flex items-center gap-2 font-medium" style={{ color: isTop ? "var(--vb-ink)" : "var(--vb-ink-muted)" }}>
                   <span
-                    className="inline-flex items-center justify-center w-5 h-5 rounded"
-                    style={{ backgroundColor: meta.bgTint, color: meta.color }}
+                    className="inline-flex items-center justify-center w-6 h-6 rounded-lg"
+                    style={{
+                      backgroundColor: isTop ? "var(--vb-lavender)" : "var(--vb-surface-muted)",
+                      color: isTop ? "var(--vb-primary)" : meta.color,
+                    }}
                   >
-                    <BarrierIcon barrier={barrier} className="w-3 h-3" />
+                    <BarrierIcon barrier={barrier} className="w-3.5 h-3.5" />
                   </span>
-                  <span className={isTop ? "font-bold" : ""}>{meta.shortLabel}</span>
+                  <span className={isTop ? "font-heading font-bold" : ""}>{meta.shortLabel}</span>
                 </span>
-                <span className="font-mono-tech tabular-nums font-semibold">
+                <span className="font-mono-tech tabular-nums font-semibold" style={{ color: isTop ? "var(--vb-primary)" : "var(--vb-ink-muted)" }}>
                   {formatPct(prob)}
                 </span>
               </div>
               <div
-                className="h-2.5 w-full rounded-full overflow-hidden border"
-                style={{
-                  backgroundColor: "var(--vb-surface-muted)",
-                  borderColor: isTop ? meta.color : "var(--vb-border)",
-                }}
+                className="h-2.5 w-full rounded-full overflow-hidden"
+                style={{ backgroundColor: "var(--vb-surface-muted)" }}
                 role="meter"
-                aria-label={`${meta.labelEn} probability`}
+                aria-label={`${meta.labelEn} likelihood`}
                 aria-valuenow={Math.round(prob * 100)}
                 aria-valuemin={0}
                 aria-valuemax={100}
               >
                 <motion.div
                   initial={false}
-                  animate={{ width: `${Math.max(1.5, prob * 100)}%` }}
-                  transition={{ duration: 0.35, ease: "easeOut" }}
+                  animate={{ width: `${Math.max(2, prob * 100)}%` }}
+                  transition={{ duration: 0.32, ease: "easeOut" }}
                   className="h-full rounded-full"
                   style={{
-                    backgroundColor: meta.color,
-                    borderStyle: meta.borderStyle,
+                    backgroundColor: isTop ? "var(--vb-primary)" : meta.color,
+                    opacity: isTop ? 1 : 0.72,
                   }}
                 />
               </div>

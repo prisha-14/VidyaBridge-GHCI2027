@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { ChevronDown, ChevronUp, Code2, HelpCircle } from "lucide-react";
+import { ChevronDown, ChevronUp, HelpCircle } from "lucide-react";
 import {
   buildWhyThisDiagnosis,
   LIKELIHOOD_MATRIX,
@@ -29,26 +29,32 @@ export function WhyThisDiagnosis({
   });
 
   return (
-    <div className="rounded-xl border text-xs" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface)" }}>
+    <div
+      className="rounded-2xl overflow-hidden"
+      style={{
+        backgroundColor: "var(--vb-surface-muted)",
+      }}
+    >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="w-full px-4 py-3 flex items-center justify-between gap-2 cursor-pointer text-left font-semibold"
+        className="w-full px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer text-left text-sm font-heading font-semibold"
+        style={{ color: "var(--vb-ink)" }}
       >
         <span className="flex items-center gap-2">
-          <HelpCircle className="w-4 h-4" style={{ color: "var(--vb-cobalt-action)" }} aria-hidden="true" />
-          <span>Why this diagnosis? ({report.confidenceLabel})</span>
+          <HelpCircle className="w-4 h-4 shrink-0" style={{ color: "var(--vb-primary)" }} aria-hidden="true" />
+          <span>See how we know</span>
         </span>
-        {open ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+        {open ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
       </button>
 
       {open && (
-        <div className="px-4 pb-4 pt-2 border-t space-y-3" style={{ borderColor: "var(--vb-border)" }}>
+        <div className="px-4 pb-5 pt-2 space-y-4 text-xs leading-relaxed">
           <div className="grid sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <div className="font-semibold" style={{ color: "var(--vb-sage)" }}>
-                1. Supporting evidence
+            <div className="rounded-xl p-3.5 space-y-1.5" style={{ backgroundColor: "var(--vb-surface)" }}>
+              <div className="font-heading font-bold text-xs" style={{ color: "var(--vb-success)" }}>
+                Supporting signals
               </div>
               <ul className="list-disc list-inside space-y-1" style={{ color: "var(--vb-ink)" }}>
                 {report.supportingEvidence.map((item, i) => (
@@ -57,14 +63,14 @@ export function WhyThisDiagnosis({
               </ul>
             </div>
 
-            <div className="space-y-1">
-              <div className="font-semibold" style={{ color: "var(--vb-crimson)" }}>
-                2. Contradictory evidence
+            <div className="rounded-xl p-3.5 space-y-1.5" style={{ backgroundColor: "var(--vb-surface)" }}>
+              <div className="font-heading font-bold text-xs" style={{ color: "var(--vb-crimson)" }}>
+                Conflicting signals
               </div>
               {report.contradictoryEvidence.length === 0 ? (
-                <p style={{ color: "var(--vb-ink-muted)" }}>None observed across executed checks.</p>
+                <p style={{ color: "var(--vb-ink-muted)" }}>None observed across the checks we ran.</p>
               ) : (
-                <ul className="list-disc list-inside space-y-1">
+                <ul className="list-disc list-inside space-y-1" style={{ color: "var(--vb-ink)" }}>
                   {report.contradictoryEvidence.map((item, i) => (
                     <li key={i}>{item}</li>
                   ))}
@@ -73,9 +79,9 @@ export function WhyThisDiagnosis({
             </div>
           </div>
 
-          <div className="space-y-1">
-            <div className="font-semibold" style={{ color: "var(--vb-cobalt-action)" }}>
-              3. Alternative explanations (coexisting barriers possible)
+          <div className="rounded-xl p-3.5 space-y-1" style={{ backgroundColor: "var(--vb-surface)" }}>
+            <div className="font-heading font-bold text-xs" style={{ color: "var(--vb-primary)" }}>
+              Other possible explanations
             </div>
             <ul className="list-disc list-inside space-y-0.5" style={{ color: "var(--vb-ink-muted)" }}>
               {report.alternativeExplanations.map((item, i) => (
@@ -84,58 +90,54 @@ export function WhyThisDiagnosis({
             </ul>
           </div>
 
-          <div className="p-2.5 rounded-lg" style={{ backgroundColor: "var(--vb-amber-soft)", color: "#78350F" }}>
-            <strong>4. Remaining uncertainty:</strong> {report.remainingUncertainty}
+          <div className="rounded-xl p-3.5" style={{ backgroundColor: "var(--vb-peach)", color: "#15172B" }}>
+            <strong>What remains uncertain:</strong> {report.remainingUncertainty}
           </div>
 
-          <div className="p-2.5 rounded-lg" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
-            <strong>5. Recommended next action:</strong> {report.recommendedNextAction}
+          <div className="rounded-xl p-3.5" style={{ backgroundColor: "var(--vb-mint)", color: "#064E3B" }}>
+            <strong>Recommended next step:</strong> {report.recommendedNextAction}
           </div>
 
-          {/* Optional Technical View: Real Bayesian math & assumptions */}
-          <div className="pt-2 border-t" style={{ borderColor: "var(--vb-border)" }}>
+          {/* Optional expandable Bayesian calculation breakdown */}
+          <div className="pt-1">
             <button
               type="button"
               onClick={() => setTechOpen((v) => !v)}
               aria-expanded={techOpen}
-              className="inline-flex items-center gap-1.5 font-semibold underline cursor-pointer"
-              style={{ color: "var(--vb-cobalt-action)" }}
+              className="text-xs font-heading font-semibold underline cursor-pointer"
+              style={{ color: "var(--vb-primary)" }}
             >
-              <Code2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{techOpen ? "Hide Technical View (Bayesian Details)" : "Show Technical View (Bayesian Details)"}</span>
+              {techOpen ? "Hide calculation details" : "Show calculation details"}
             </button>
 
             {techOpen && (
               <div className="mt-3 space-y-3 font-mono-tech text-[11px]">
-                <div className="p-3 rounded-lg border space-y-1" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }}>
-                  <div className="font-semibold">Decision rules &amp; unvalidated assumptions:</div>
-                  <p>• Uniform prior: 16.7% per barrier (past DNA never biases new sessions).</p>
-                  <p>• Hard gate: min 2 controlled probes before tentative/probable output.</p>
-                  <p>• NLP cue multiplier hard-capped at ×1.4.</p>
-                  <p>• Stopping thresholds: PROBABLE ≥ 65% &amp; margin ≥ 18 pp (no conflict); TENTATIVE ≥ 48% &amp; margin ≥ 12 pp after 3 probes; else AMBIGUOUS → Teacher Review.</p>
-                  <p style={{ color: "var(--vb-terracotta)" }}>
-                    • Status: Heuristic likelihood weights awaiting empirical calibration in the proposed 20–30 student pilot. Model probabilities are NOT proven diagnostic accuracy.
-                  </p>
+                <div className="p-3.5 rounded-xl space-y-1" style={{ backgroundColor: "var(--vb-surface)" }}>
+                  <div className="font-semibold">Model rules &amp; assumptions</div>
+                  <p>• Uniform starting prior: 16.7% across 6 possible causes.</p>
+                  <p>• At least 2 controlled checks required before a tentative conclusion.</p>
+                  <p>• Written explanation cues capped at ×1.4 weight.</p>
+                  <p>• Model probabilities guide tutoring — they are heuristic parameters awaiting classroom calibration, not proven accuracy.</p>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse border" style={{ borderColor: "var(--vb-border)" }}>
+                <div className="overflow-x-auto rounded-xl" style={{ backgroundColor: "var(--vb-surface)" }}>
+                  <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr style={{ backgroundColor: "var(--vb-surface-muted)" }}>
-                        <th className="p-1.5 border" style={{ borderColor: "var(--vb-border)" }}>Step</th>
-                        <th className="p-1.5 border" style={{ borderColor: "var(--vb-border)" }}>Trigger</th>
+                      <tr style={{ backgroundColor: "var(--vb-lavender)" }}>
+                        <th className="p-2">Step</th>
+                        <th className="p-2">Trigger</th>
                         {ALL_BARRIERS.map((b) => (
-                          <th key={b} className="p-1.5 border text-right" style={{ borderColor: "var(--vb-border)" }}>{b}</th>
+                          <th key={b} className="p-2 text-right">{b}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
                       {session.beliefState.history.map((h) => (
-                        <tr key={h.step}>
-                          <td className="p-1.5 border font-semibold" style={{ borderColor: "var(--vb-border)" }}>{h.label}</td>
-                          <td className="p-1.5 border" style={{ borderColor: "var(--vb-border)" }}>{h.trigger}</td>
+                        <tr key={h.step} className="border-t" style={{ borderColor: "var(--vb-border)" }}>
+                          <td className="p-2 font-semibold">{h.label}</td>
+                          <td className="p-2">{h.trigger}</td>
                           {ALL_BARRIERS.map((b) => (
-                            <td key={b} className="p-1.5 border text-right tabular-nums" style={{ borderColor: "var(--vb-border)" }}>
+                            <td key={b} className="p-2 text-right tabular-nums">
                               {formatPct(h.belief[b])}
                             </td>
                           ))}
@@ -146,12 +148,12 @@ export function WhyThisDiagnosis({
                 </div>
 
                 {session.beliefState.usedVariants.length > 0 && (
-                  <div className="space-y-1">
-                    <div className="font-semibold">Likelihood multipliers used (Pass / Fail):</div>
+                  <div className="space-y-1.5">
+                    <div className="font-semibold">Update weights used:</div>
                     {session.beliefState.usedVariants
                       .filter((v): v is Exclude<typeof v, "base_en"> => v !== "base_en")
                       .map((v) => (
-                        <div key={v} className="p-2 rounded border" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }}>
+                        <div key={v} className="p-2.5 rounded-xl" style={{ backgroundColor: "var(--vb-surface)" }}>
                           <strong>{v}:</strong> pass={JSON.stringify(LIKELIHOOD_MATRIX[v].pass)} · fail={JSON.stringify(LIKELIHOOD_MATRIX[v].fail)}
                         </div>
                       ))}

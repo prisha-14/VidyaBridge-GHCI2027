@@ -1,194 +1,237 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Accessibility,
-  BookOpen,
-  GitFork,
-  GraduationCap,
+  ArrowRight,
+  Bookmark,
+  Download,
   Menu,
-  MessageSquareText,
   RefreshCw,
-  SlidersHorizontal,
-  User,
-  Wifi,
+  Settings,
+  Activity,
   WifiOff,
   X,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
-import { cn } from "@/lib/utils";
+import { VidyaBridgeLogo } from "@/components/brand/VidyaBridgeLogo";
+import { StudentAvatar } from "@/components/brand/StudentAvatar";
 
-const NAV_ITEMS = [
-  { href: "/learn", label: "Learn", icon: BookOpen },
-  { href: "/compare", label: "Live Diagnostic Demo", icon: GitFork },
-  { href: "/playground", label: "Playground", icon: SlidersHorizontal },
-  { href: "/doubts", label: "Doubt Commons", icon: MessageSquareText },
-  { href: "/profile", label: "Learning DNA", icon: User },
-  { href: "/teacher", label: "Teacher", icon: GraduationCap },
+const CENTER_NAV = [
+  { href: "/", label: "Home" },
+  { href: "/learn", label: "Learn" },
+  { href: "/playground", label: "Playground" },
+  { href: "/doubts", label: "Community" },
+  { href: "/teacher", label: "For Teachers" },
 ];
 
 export function SiteHeader() {
   const pathname = usePathname();
-  const { isOnline, queuedCount, syncNow, setA11yOpen, systemStatus, learner } = useApp();
+  const { isOnline, queuedCount, syncNow, setA11yOpen, learner } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setProfileOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setProfileOpen(false);
+        setMobileOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onOutside);
+    document.addEventListener("keydown", onEsc);
+    return () => {
+      document.removeEventListener("mousedown", onOutside);
+      document.removeEventListener("keydown", onEsc);
+    };
+  }, []);
+
+  const isActive = (href: string) =>
+    href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 
   return (
-    <header
-      className="sticky top-0 z-40 border-b backdrop-blur-md"
-      style={{
-        borderColor: "var(--vb-border)",
-        backgroundColor: "color-mix(in srgb, var(--vb-bg) 90%, transparent)",
-      }}
-    >
-      <div className="vb-header-row max-w-7xl mx-auto px-4 sm:px-6 min-h-16 py-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-4 min-w-0">
-          <Link
-            href="/"
-            className="flex items-center gap-2 font-semibold tracking-tight shrink-0"
-            style={{ color: "var(--vb-ink)" }}
-            aria-label="VidyaBridge home"
-          >
-            <svg
-              width="30"
-              height="30"
-              viewBox="0 0 64 64"
-              fill="none"
-              aria-hidden="true"
-              className="shrink-0"
-            >
-              <rect width="64" height="64" rx="14" fill="#15233B" />
-              <path
-                d="M12 40c8-14 32-14 40 0"
-                stroke="#BE5424"
-                strokeWidth="5"
-                strokeLinecap="round"
-              />
-              <path
-                d="M18 44c6-8 22-8 28 0"
-                stroke="#FFFFFF"
-                strokeWidth="3.5"
-                strokeLinecap="round"
-              />
-              <circle cx="20" cy="24" r="4" fill="#087F68" />
-              <circle cx="44" cy="24" r="4" fill="#F59E67" />
-            </svg>
-            <span className="vb-wordmark font-editorial text-xl leading-none">VidyaBridge</span>
+    <header className="sticky top-0 z-40 px-3 sm:px-5 pt-3">
+      <div
+        className="vb-header-row max-w-7xl mx-auto min-h-[60px] px-4 sm:px-5 py-2 rounded-2xl border flex items-center justify-between gap-3 backdrop-blur-md"
+        style={{
+          backgroundColor: "color-mix(in srgb, var(--vb-surface) 92%, transparent)",
+          borderColor: "color-mix(in srgb, var(--vb-border) 80%, transparent)",
+          boxShadow: "0 4px 20px -8px rgba(21, 23, 43, 0.08)",
+        }}
+      >
+        {/* Left: Brand logo + subtle connection dot */}
+        <div className="flex items-center gap-2 shrink-0">
+          <Link href="/" aria-label="VidyaBridge home" className="flex items-center">
+            <VidyaBridgeLogo size={30} />
           </Link>
-
-          <nav aria-label="Primary" className="vb-desktop-nav hidden lg:flex items-center gap-0.5">
-            {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-              const active = pathname === href || pathname.startsWith(`${href}/`);
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap"
-                  )}
-                  style={{
-                    backgroundColor: active ? "var(--vb-cobalt-soft)" : "transparent",
-                    color: active ? "var(--vb-cobalt-action)" : "var(--vb-ink-muted)",
-                  }}
-                  aria-current={active ? "page" : undefined}
-                >
-                  <Icon className="w-4 h-4" aria-hidden="true" />
-                  <span>{label}</span>
-                </Link>
-              );
-            })}
-          </nav>
+          <span
+            className="w-2 h-2 rounded-full shrink-0"
+            style={{ backgroundColor: isOnline ? "var(--vb-success)" : "#E07A2F" }}
+            title={isOnline ? "Connected" : "Offline — downloaded lessons stay available"}
+            aria-label={isOnline ? "Connected" : "Offline"}
+          />
+          {!isOnline && (
+            <span className="hidden sm:inline-flex items-center gap-1 text-xs font-medium" style={{ color: "var(--vb-amber)" }}>
+              <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
+              Offline
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-2">
-          {/* Honest runtime mode pill */}
-          {systemStatus && !systemStatus.geminiConfigured && (
-            <Link
-              href="/onboarding"
-              className="hidden lg:inline-flex vb-badge border"
-              style={{
-                backgroundColor: "var(--vb-amber-soft)",
-                color: "var(--vb-amber)",
-                borderColor: "color-mix(in srgb, var(--vb-amber) 35%, transparent)",
-              }}
-              title="Add GEMINI_API_KEY in .env.local to switch from curated mode to live generation"
-            >
-              Curated Mode
-            </Link>
-          )}
+        {/* Center: Clean 5-link navigation */}
+        <nav aria-label="Primary" className="vb-desktop-nav hidden lg:flex items-center gap-1">
+          {CENTER_NAV.map(({ href, label }) => {
+            const active = isActive(href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className="px-3.5 py-2 rounded-xl text-[14px] font-medium whitespace-nowrap transition-colors"
+                style={{
+                  color: active ? "var(--vb-primary)" : "var(--vb-ink-muted)",
+                  backgroundColor: active ? "var(--vb-lavender)" : "transparent",
+                }}
+              >
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
 
-          {/* Live network / offline status */}
-          <span
-            className="vb-badge border"
-            style={{
-              backgroundColor: isOnline ? "var(--vb-sage-soft)" : "var(--vb-terracotta-soft)",
-              color: isOnline ? "var(--vb-sage)" : "var(--vb-terracotta)",
-              borderColor: "var(--vb-border)",
-            }}
-          >
-            {isOnline ? (
-              <>
-                <Wifi className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Online</span>
-              </>
-            ) : (
-              <>
-                <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Offline</span>
-              </>
-            )}
-          </span>
-
+        {/* Right: Accessibility, Profile Menu (with Learning DNA), Try Demo CTA */}
+        <div className="flex items-center gap-2 shrink-0">
           {queuedCount > 0 && isOnline && (
             <button
               type="button"
               onClick={() => void syncNow()}
-              className="vb-badge border cursor-pointer"
-              style={{
-                backgroundColor: "var(--vb-cobalt-soft)",
-                color: "var(--vb-cobalt-action)",
-                borderColor: "var(--vb-cobalt-action)",
-              }}
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer"
+              style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-primary)" }}
+              title="Sync pending offline work"
             >
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Sync {queuedCount}</span>
+              <span>{queuedCount}</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={() => setA11yOpen(true)}
-            className="inline-flex items-center gap-1.5 px-2.5 min-h-10 rounded-lg border text-sm font-medium cursor-pointer"
+            className="inline-flex items-center justify-center w-10 h-10 rounded-xl transition-colors cursor-pointer"
             style={{
-              borderColor: "var(--vb-border-strong)",
-              backgroundColor: "var(--vb-surface)",
+              backgroundColor: "var(--vb-surface-muted)",
               color: "var(--vb-ink)",
             }}
             aria-label="Open accessibility settings (Alt+A)"
+            title="Accessibility (Alt+A)"
           >
             <Accessibility className="w-4 h-4" aria-hidden="true" />
-            <span className="hidden sm:inline">Access</span>
           </button>
 
+          {/* Profile dropdown with Learning DNA */}
+          <div className="relative" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => setProfileOpen((v) => !v)}
+              aria-expanded={profileOpen}
+              aria-haspopup="menu"
+              aria-label={`Student profile menu (${learner?.displayName ?? "Student"})`}
+              className="inline-flex items-center gap-2 p-1 rounded-full transition-transform cursor-pointer hover:scale-[1.03]"
+            >
+              <StudentAvatar name={learner?.displayName ?? "Lakshmi"} size={34} ring={profileOpen} />
+            </button>
+
+            {profileOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 mt-2 w-60 rounded-2xl p-2 border z-50"
+                style={{
+                  backgroundColor: "var(--vb-surface)",
+                  borderColor: "var(--vb-border)",
+                  boxShadow: "var(--vb-shadow-lg)",
+                }}
+              >
+                <div className="px-3 py-2.5 border-b mb-1" style={{ borderColor: "var(--vb-border)" }}>
+                  <p className="font-heading font-bold text-sm truncate" style={{ color: "var(--vb-ink)" }}>
+                    {learner?.displayName ?? "Guest Student"}
+                  </p>
+                  <p className="text-xs flex items-center gap-1.5 mt-0.5" style={{ color: "var(--vb-ink-muted)" }}>
+                    <span
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{ backgroundColor: isOnline ? "var(--vb-success)" : "#E07A2F" }}
+                    />
+                    {isOnline ? "Online & synced" : "Offline mode active"}
+                  </p>
+                </div>
+                <Link
+                  role="menuitem"
+                  href="/profile"
+                  onClick={() => setProfileOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-colors"
+                  style={{ color: "var(--vb-ink)" }}
+                >
+                  <Activity className="w-4 h-4" style={{ color: "var(--vb-primary)" }} aria-hidden="true" />
+                  Learning DNA
+                </Link>
+                <Link
+                  role="menuitem"
+                  href="/learn?tab=glossary"
+                  onClick={() => setProfileOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-colors"
+                  style={{ color: "var(--vb-ink)" }}
+                >
+                  <Bookmark className="w-4 h-4" style={{ color: "var(--vb-ink-muted)" }} aria-hidden="true" />
+                  Saved Words
+                </Link>
+                <Link
+                  role="menuitem"
+                  href="/learn?tab=lessons#downloads"
+                  onClick={() => setProfileOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-colors"
+                  style={{ color: "var(--vb-ink)" }}
+                >
+                  <Download className="w-4 h-4" style={{ color: "var(--vb-ink-muted)" }} aria-hidden="true" />
+                  Offline Downloads
+                </Link>
+                <Link
+                  role="menuitem"
+                  href="/onboarding"
+                  onClick={() => setProfileOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium border-t mt-1 pt-2.5 transition-colors"
+                  style={{ borderColor: "var(--vb-border)", color: "var(--vb-ink-muted)" }}
+                >
+                  <Settings className="w-4 h-4" aria-hidden="true" />
+                  Switch Profile &amp; Language
+                </Link>
+              </div>
+            )}
+          </div>
+
           <Link
-            href="/onboarding"
-            className="hidden sm:inline-flex items-center px-2.5 min-h-10 rounded-lg text-xs font-semibold border"
+            href="/compare?mode=guided"
+            className="hidden sm:inline-flex items-center gap-1.5 px-4 min-h-10 rounded-xl font-heading text-sm font-semibold text-white transition-all whitespace-nowrap hover:-translate-y-[1px]"
             style={{
-              borderColor: "var(--vb-border)",
-              color: "var(--vb-ink-muted)",
-              backgroundColor: "var(--vb-surface-muted)",
+              backgroundColor: "var(--vb-primary)",
+              boxShadow: "0 4px 14px -4px rgba(91, 76, 240, 0.5)",
             }}
-            aria-label={`Active profile: ${learner?.displayName ?? "Setup"}`}
           >
-            {learner ? learner.displayName.split(" ")[0] : "Setup"}
+            <span>Try Demo</span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>
 
           <button
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
-            className="vb-mobile-toggle lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg border cursor-pointer"
-            style={{ borderColor: "var(--vb-border-strong)" }}
+            className="vb-mobile-toggle lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-xl cursor-pointer"
+            style={{ backgroundColor: "var(--vb-surface-muted)", color: "var(--vb-ink)" }}
             aria-expanded={mobileOpen}
             aria-label="Toggle navigation menu"
           >
@@ -197,37 +240,49 @@ export function SiteHeader() {
         </div>
       </div>
 
+      {/* Responsive mobile drawer */}
       {mobileOpen && (
         <nav
           aria-label="Mobile"
-          className="border-t px-4 py-3 flex flex-col gap-1"
-          style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface)" }}
+          className="max-w-7xl mx-auto mt-2 rounded-2xl border p-3 flex flex-col gap-1"
+          style={{
+            backgroundColor: "var(--vb-surface)",
+            borderColor: "var(--vb-border)",
+            boxShadow: "var(--vb-shadow-lg)",
+          }}
         >
-          {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-            const active = pathname === href || pathname.startsWith(`${href}/`);
+          {CENTER_NAV.map(({ href, label }) => {
+            const active = isActive(href);
             return (
               <Link
                 key={href}
                 href={href}
                 onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-base font-medium"
+                className="px-3.5 py-2.5 rounded-xl text-base font-medium"
                 style={{
-                  backgroundColor: active ? "var(--vb-cobalt-soft)" : "transparent",
-                  color: active ? "var(--vb-cobalt-action)" : "var(--vb-ink)",
+                  backgroundColor: active ? "var(--vb-lavender)" : "transparent",
+                  color: active ? "var(--vb-primary)" : "var(--vb-ink)",
                 }}
               >
-                <Icon className="w-4 h-4" aria-hidden="true" />
-                <span>{label}</span>
+                {label}
               </Link>
             );
           })}
           <Link
-            href="/onboarding"
+            href="/profile"
             onClick={() => setMobileOpen(false)}
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium border-t mt-1 pt-3"
-            style={{ borderColor: "var(--vb-border)", color: "var(--vb-ink-muted)" }}
+            className="px-3.5 py-2.5 rounded-xl text-base font-medium"
+            style={{ color: "var(--vb-ink)" }}
           >
-            Profile &amp; Setup ({learner?.displayName ?? "Guest"})
+            Learning DNA
+          </Link>
+          <Link
+            href="/compare?mode=guided"
+            onClick={() => setMobileOpen(false)}
+            className="vb-btn-primary mt-2 w-full"
+          >
+            <span>Try Demo</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </Link>
         </nav>
       )}

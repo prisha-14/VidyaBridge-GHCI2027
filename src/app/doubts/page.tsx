@@ -4,10 +4,10 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
   EyeOff,
+  Lightbulb,
   Merge,
   MessageSquarePlus,
   Search,
-  Sparkles,
   ThumbsUp,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
@@ -114,27 +114,44 @@ export default function DoubtCommonsPage() {
   return (
     <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8 w-full">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="space-y-2 max-w-[66ch]">
-          <h1 id="main-heading" tabIndex={-1} className="font-editorial text-3xl sm:text-4xl">
+        <div className="space-y-2 max-w-2xl">
+          <p className="text-sm font-heading font-semibold" style={{ color: "var(--vb-primary)" }}>
+            Community Q&amp;A
+          </p>
+          <h1 id="main-heading" tabIndex={-1} className="font-heading font-extrabold text-[2rem] sm:text-[2.6rem] leading-tight">
             Doubt Commons
           </h1>
-          <p className="text-sm sm:text-base" style={{ color: "var(--vb-ink-muted)" }}>
-            Ask physics doubts in Telugu or English without hesitation. Classmates see posts without your name.
-            <strong className="block text-xs mt-1">
-              Honesty note: Course administrators can view author IDs for safety and moderation — this is anonymous to classmates, not untraceable.
-            </strong>
+          <p className="text-[16px]" style={{ color: "var(--vb-ink-muted)" }}>
+            Ask physics questions in Telugu or English without hesitation. Classmates never see your name.
+            <span className="block text-xs mt-1.5" style={{ color: "var(--vb-ink-muted)" }}>
+              Note: Instructors can view author records for safety and moderation — anonymous to classmates, not untraceable.
+            </span>
           </p>
         </div>
 
-        <label className="inline-flex items-center gap-2 text-xs font-semibold px-3 py-2 rounded-lg border cursor-pointer shrink-0" style={{ borderColor: "var(--vb-border-strong)", backgroundColor: "var(--vb-surface)" }}>
-          <input
-            type="checkbox"
-            checked={teacherMode}
-            onChange={(e) => setTeacherMode(e.target.checked)}
-            className="w-4 h-4"
-          />
-          Teacher Moderation View
-        </label>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={teacherMode}
+          onClick={() => setTeacherMode((v) => !v)}
+          className="inline-flex items-center gap-2.5 text-xs font-heading font-semibold px-3.5 py-2.5 rounded-2xl cursor-pointer shrink-0 transition-colors"
+          style={{
+            backgroundColor: teacherMode ? "var(--vb-lavender)" : "var(--vb-surface)",
+            color: teacherMode ? "var(--vb-primary)" : "var(--vb-ink-muted)",
+            boxShadow: "var(--vb-shadow-xs)",
+          }}
+        >
+          <span
+            className="w-8 h-4.5 rounded-full p-0.5 flex items-center transition-colors"
+            style={{ backgroundColor: teacherMode ? "var(--vb-primary)" : "var(--vb-border-strong)" }}
+          >
+            <span
+              className="w-3.5 h-3.5 rounded-full bg-white transition-transform"
+              style={{ transform: teacherMode ? "translateX(14px)" : "translateX(0)" }}
+            />
+          </span>
+          Moderator View
+        </button>
       </div>
 
       {/* Post a Doubt */}
@@ -350,8 +367,8 @@ export default function DoubtCommonsPage() {
                   onClick={() => void patchDoubt(doubt.id, { action: "ai_draft", language: "bilingual" })}
                   className="vb-btn-secondary text-xs min-h-9 py-1.5"
                 >
-                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                  AI Draft
+                  <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />
+                  Draft Hint
                 </button>
               </div>
 

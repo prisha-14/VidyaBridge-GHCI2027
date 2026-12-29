@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, CloudOff, Download, RefreshCw, Wifi, WifiOff } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, Download, RefreshCw, WifiOff } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { listOfflinePacks } from "@/lib/offline/db";
 
@@ -19,6 +19,7 @@ export function OfflineManagerCard({
   const [approxKb, setApproxKb] = useState(0);
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     void (async () => {
@@ -51,81 +52,95 @@ export function OfflineManagerCard({
   };
 
   return (
-    <section className="vb-card p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold flex items-center gap-2">
-          {isOnline ? (
-            <Wifi className="w-4 h-4" style={{ color: "var(--vb-sage)" }} aria-hidden="true" />
-          ) : (
-            <WifiOff className="w-4 h-4" style={{ color: "var(--vb-terracotta)" }} aria-hidden="true" />
-          )}
-          <span>Offline Learning &amp; Sync Status</span>
-        </h2>
-        <span
-          className="vb-badge"
-          style={{
-            backgroundColor: packCount > 0 ? "var(--vb-sage-soft)" : "var(--vb-surface-muted)",
-            color: packCount > 0 ? "var(--vb-sage)" : "var(--vb-ink-muted)",
-          }}
-        >
-          {packCount > 0 ? (
-            <>
-              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> {packCount} pack(s) saved (~{approxKb} KB)
-            </>
-          ) : (
-            <>
-              <CloudOff className="w-3.5 h-3.5" aria-hidden="true" /> No packs downloaded yet
-            </>
-          )}
-        </span>
-      </div>
-
-      <div className="grid sm:grid-cols-3 gap-3 text-xs">
-        <div className="vb-card-muted p-3 space-y-0.5">
-          <div style={{ color: "var(--vb-ink-muted)" }}>Pending offline responses</div>
-          <div className="text-base font-bold font-mono-tech tabular-nums">{queuedCount}</div>
-        </div>
-        <div className="vb-card-muted p-3 space-y-0.5">
-          <div style={{ color: "var(--vb-ink-muted)" }}>Last synced</div>
-          <div className="text-base font-bold font-mono-tech">{lastSync ?? "Not needed yet"}</div>
-        </div>
-        <div className="vb-card-muted p-3 space-y-0.5">
-          <div style={{ color: "var(--vb-ink-muted)" }}>Connection</div>
-          <div className="text-base font-bold">{isOnline ? "Online" : "Offline"}</div>
-        </div>
-      </div>
-
-      <div className="text-xs leading-relaxed space-y-1" style={{ color: "var(--vb-ink-muted)" }}>
-        <p>
-          <strong>Works offline:</strong> Downloaded OpenStax passages, bilingual glossary, deterministic Physics Verifier, Bayesian diagnostic checks, and interactive Physics Playground.
-        </p>
-        <p>
-          <strong>Requires internet:</strong> Live Gemini conversational Tutor, Gemini PDF multimodal extraction, fresh cloud re-synthesis, and syncing responses to Supabase.
-        </p>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {onDownloadSample && (
-          <button
-            type="button"
-            disabled={!isOnline || downloading}
-            onClick={() => void onDownloadSample()}
-            className="vb-btn-secondary text-xs min-h-9 py-1.5"
+    <section
+      id="downloads"
+      className="rounded-2xl overflow-hidden"
+      style={{ backgroundColor: "var(--vb-surface)", boxShadow: "var(--vb-shadow-xs)", border: "1px solid var(--vb-border)" }}
+    >
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        aria-expanded={expanded}
+        className="w-full px-5 py-4 flex flex-wrap items-center justify-between gap-3 cursor-pointer text-left"
+      >
+        <div className="flex items-center gap-3">
+          <span
+            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+            style={{
+              backgroundColor: packCount > 0 ? "var(--vb-mint)" : "var(--vb-lavender)",
+              color: packCount > 0 ? "var(--vb-success)" : "var(--vb-primary)",
+            }}
           >
-            <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{downloading ? "Downloading pack…" : "Download Newton’s 2nd Law Pack"}</span>
-          </button>
-        )}
-        <button
-          type="button"
-          disabled={!isOnline || queuedCount === 0 || syncing}
-          onClick={() => void handleSync()}
-          className="vb-btn-secondary text-xs min-h-9 py-1.5 disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} aria-hidden="true" />
-          <span>{syncing ? "Syncing…" : `Sync Pending (${queuedCount})`}</span>
-        </button>
-      </div>
+            {isOnline ? <Download className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
+          </span>
+          <div>
+            <p className="font-heading font-bold text-sm" style={{ color: "var(--vb-ink)" }}>
+              Offline Downloads
+            </p>
+            <p className="text-xs" style={{ color: "var(--vb-ink-muted)" }}>
+              {packCount > 0
+                ? `${packCount} lesson pack(s) saved (~${approxKb} KB)`
+                : "Save lessons for internet-free study"}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {packCount > 0 && (
+            <span className="vb-badge" style={{ backgroundColor: "var(--vb-mint)", color: "var(--vb-success)" }}>
+              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+              Ready offline
+            </span>
+          )}
+          {expanded ? <ChevronUp className="w-4 h-4" style={{ color: "var(--vb-ink-muted)" }} /> : <ChevronDown className="w-4 h-4" style={{ color: "var(--vb-ink-muted)" }} />}
+        </div>
+      </button>
+
+      {expanded && (
+        <div className="px-5 pb-5 pt-2 border-t space-y-4 text-xs" style={{ borderColor: "var(--vb-border)" }}>
+          <div className="grid sm:grid-cols-3 gap-3">
+            <div className="rounded-xl p-3" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+              <span style={{ color: "var(--vb-ink-muted)" }}>Waiting to sync</span>
+              <p className="font-heading font-bold text-base mt-0.5">{queuedCount}</p>
+            </div>
+            <div className="rounded-xl p-3" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+              <span style={{ color: "var(--vb-ink-muted)" }}>Last synced</span>
+              <p className="font-heading font-bold text-base mt-0.5">{lastSync ?? "Up to date"}</p>
+            </div>
+            <div className="rounded-xl p-3" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+              <span style={{ color: "var(--vb-ink-muted)" }}>Connection</span>
+              <p className="font-heading font-bold text-base mt-0.5">{isOnline ? "Online" : "Offline"}</p>
+            </div>
+          </div>
+
+          <p className="leading-relaxed" style={{ color: "var(--vb-ink-muted)" }}>
+            Saved lessons, glossary terms, physics playground, and diagnostic checks run offline. Conversational AI tutoring and cloud syncing need a connection.
+          </p>
+
+          <div className="flex flex-wrap gap-2">
+            {onDownloadSample && (
+              <button
+                type="button"
+                disabled={!isOnline || downloading}
+                onClick={() => void onDownloadSample()}
+                className="vb-btn-secondary text-xs min-h-9 py-1.5"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                {downloading ? "Downloading…" : "Save Newton’s 2nd Law Pack"}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={!isOnline || syncing || queuedCount === 0}
+              onClick={() => void handleSync()}
+              className="vb-btn-secondary text-xs min-h-9 py-1.5"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} aria-hidden="true" />
+              {syncing ? "Syncing…" : "Sync Now"}
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

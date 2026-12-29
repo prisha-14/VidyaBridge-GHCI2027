@@ -8,15 +8,15 @@ import type { GlossaryTerm, LearningDnaRecord } from "@/types/domain";
 
 function stateMeta(state: NodeState) {
   if (state === "mastered") {
-    return { label: "Demonstrated", bg: "#E6F5F1", fg: "#087F68", border: "#087F68", Icon: CheckCircle2 };
+    return { label: "Demonstrated", bg: "#DDF8EF", fg: "#087F5B", border: "#087F5B", Icon: CheckCircle2 };
   }
   if (state === "needs_practice") {
-    return { label: "Needs Practice", bg: "#FEF3C7", fg: "#9A5205", border: "#B45309", Icon: AlertTriangle };
+    return { label: "Needs Practice", bg: "#FFF0E5", fg: "#9A5205", border: "#D97706", Icon: AlertTriangle };
   }
   if (state === "learning") {
-    return { label: "Learning Now", bg: "#EAF0FB", fg: "#2453A6", border: "#2453A6", Icon: Compass };
+    return { label: "Learning Now", bg: "#EFEDFF", fg: "#5B4CF0", border: "#5B4CF0", Icon: Compass };
   }
-  return { label: "Not Assessed", bg: "#F2EFE9", fg: "#475569", border: "#B8B0A2", Icon: Circle };
+  return { label: "Not Assessed", bg: "#F2F3FB", fg: "#596078", border: "#CFD3E7", Icon: Circle };
 }
 
 function inferNodeState(node: ConceptNode, dna: LearningDnaRecord[]): NodeState {
@@ -123,7 +123,7 @@ export function KnowledgeGraph({
                 <polygon points="0 0, 8 3.5, 0 7" fill="#475569" />
               </marker>
               <marker id="kg-arrow-hi" markerWidth="8" markerHeight="8" refX="7" refY="3.5" orient="auto">
-                <polygon points="0 0, 8 3.5, 0 7" fill="#BE5424" />
+                <polygon points="0 0, 8 3.5, 0 7" fill="#5B4CF0" />
               </marker>
             </defs>
 
@@ -146,7 +146,7 @@ export function KnowledgeGraph({
                     y1={sPos.y}
                     x2={tPos.x - 92}
                     y2={tPos.y}
-                    stroke={highlight ? "#BE5424" : "#94A3B8"}
+                    stroke={highlight ? "#5B4CF0" : "#CBD5E1"}
                     strokeWidth={highlight ? 2.5 : 1.75}
                     strokeDasharray={alt ? "5 4" : undefined}
                     markerEnd={highlight ? "url(#kg-arrow-hi)" : "url(#kg-arrow)"}
@@ -180,15 +180,15 @@ export function KnowledgeGraph({
                   <rect
                     width="176"
                     height="72"
-                    rx="12"
+                    rx="16"
                     fill={st.bg}
-                    stroke={isSelected ? "#15233B" : isPrereqHi ? "#BE5424" : st.border}
+                    stroke={isSelected ? "#15172B" : isPrereqHi ? "#5B4CF0" : st.border}
                     strokeWidth={isSelected ? 3.5 : isPrereqHi ? 2.5 : 1.75}
                   />
-                  <text x="88" y="24" textAnchor="middle" fontSize="11.2" fontWeight="700" fill="#15233B">
+                  <text x="88" y="24" textAnchor="middle" fontSize="11.2" fontWeight="700" fill="#15172B">
                     {node.labelEn}
                   </text>
-                  <text x="88" y="42" textAnchor="middle" fontSize="10" fill="#BE5424">
+                  <text x="88" y="42" textAnchor="middle" fontSize="10" fill="#5B4CF0">
                     {node.labelTe}
                   </text>
                   <text x="88" y="59" textAnchor="middle" fontSize="9.5" fontWeight="600" fill={st.fg}>

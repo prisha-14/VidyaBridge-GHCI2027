@@ -4,14 +4,22 @@ import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
+  Activity,
   ArrowRight,
+  Bookmark,
   BookOpen,
   CheckCircle2,
   ClipboardCheck,
   Download,
   FileUp,
+  LayoutDashboard,
+  Menu,
+  MessageSquareText,
   Network,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
+  SlidersHorizontal,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -24,8 +32,11 @@ import {
 import { PRE_POST_CHECK_ITEMS } from "@/lib/data/seed";
 import { KnowledgeGraph } from "@/components/learn/KnowledgeGraph";
 import { OfflineManagerCard } from "@/components/learn/OfflineManagerCard";
+import { LessonArtwork } from "@/components/learn/LessonArtwork";
+import { StudentAvatar } from "@/components/brand/StudentAvatar";
 import type {
   CourseMaterial,
+  DiagnosticSession,
   DocumentChunk,
   GlossaryTerm,
   LearningDnaRecord,
@@ -33,25 +44,32 @@ import type {
   OfflineLessonPack,
 } from "@/types/domain";
 
+type HubTab = "lessons" | "graph" | "glossary" | "upload" | "prepost";
+
 function LearnHubInner() {
   const { learner, isOnline, announce } = useApp();
   const searchParams = useSearchParams();
   const initialTab = searchParams.get("tab");
-  const validTab =
+  const validTab: HubTab =
     initialTab === "glossary" || initialTab === "graph" || initialTab === "upload" || initialTab === "prepost"
       ? initialTab
       : "lessons";
-  const [tab, setTab] = useState<"lessons" | "graph" | "glossary" | "upload" | "prepost">(validTab);
+
+  const [tab, setTab] = useState<HubTab>(validTab);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [materials, setMaterials] = useState<Array<CourseMaterial & { chunkCount?: number }>>([]);
   const [glossary, setGlossary] = useState<GlossaryTerm[]>([]);
   const [dna, setDna] = useState<LearningDnaRecord[]>([]);
+  const [sessions, setSessions] = useState<DiagnosticSession[]>([]);
   const [glossaryQuery, setGlossaryQuery] = useState("");
   const [savedPackIds, setSavedPackIds] = useState<Set<string>>(new Set());
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [uploadStage, setUploadStage] = useState<number>(0);
 
-  // PDF upload & grounded Q&A state
+  // PDF upload & Q&A state
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadResult, setUploadResult] = useState<{
@@ -68,7 +86,7 @@ function LearnHubInner() {
     generationOrigin: string;
   } | null>(null);
 
-  // 3-Item Pre/Post check state
+  // Pre/Post check state
   const [checkMode, setCheckMode] = useState<"pre" | "post">("pre");
   const [checkAnswers, setCheckAnswers] = useState<Record<string, string>>({});
   const [checkScores, setCheckScores] = useState<{ pre?: number; post?: number }>({});
@@ -102,8 +120,9 @@ function LearnHubInner() {
           if (learnerId) {
             const dnaRes = await fetch(`/api/profile/${learnerId}/dna`);
             if (dnaRes.ok) {
-              const dd = (await dnaRes.json()) as { dna?: LearningDnaRecord[] };
+              const dd = (await dnaRes.json()) as { dna?: LearningDnaRecord[]; sessions?: DiagnosticSession[] };
               setDna(dd.dna ?? []);
+              setSessions(dd.sessions ?? []);
             }
           }
           return;
@@ -112,7 +131,6 @@ function LearnHubInner() {
         }
       }
 
-      // Offline view powered by ALL downloaded IndexedDB packs (deduplicated)
       setLessons(packs.map((p) => p.lesson));
       const matMap = new Map<string, CourseMaterial>();
       const glossaryMap = new Map<string, GlossaryTerm>();
@@ -123,9 +141,7 @@ function LearnHubInner() {
         }
       }
       setMaterials(Array.from(matMap.values()));
-      setGlossary(
-        Array.from(glossaryMap.values()).sort((a, b) => a.termEn.localeCompare(b.termEn))
-      );
+      setGlossary(Array.from(glossaryMap.values()).sort((a, b) => a.termEn.localeCompare(b.termEn)));
     })();
   }, [learnerId]);
 
@@ -179,7 +195,7 @@ function LearnHubInner() {
       setUploadStage(7);
       setUploadResult(data);
       setMaterials((prev) => [{ ...data.material, chunkCount: data.chunks.length }, ...prev]);
-      announce(`Processed ${data.material.title} into ${data.chunks.length} grounded chunks.`);
+      announce(`Processed ${data.material.title} into grounded sections.`);
       formEl.reset();
     } catch (err) {
       setUploadStage(0);
@@ -202,458 +218,648 @@ function LearnHubInner() {
   });
 
   const activeItems = PRE_POST_CHECK_ITEMS[checkMode];
+  const firstName = learner?.displayName?.split(" ")[0] ?? "Student";
+
+  const getLessonProgress = (lessonId: string) => {
+    const matched = sessions.filter((s) => s.lessonId === lessonId);
+    if (matched.length === 0) return null;
+    const completed = matched.filter((s) => s.status === "completed").length;
+    return { attempts: matched.length, completed };
+  };
+
+  const featuredLesson = lessons.find((l) => l.id === "lesson_newton_2nd") ?? lessons[0];
+  const featuredProgress = featuredLesson ? getLessonProgress(featuredLesson.id) : null;
+
+  const sidebarItems: Array<{ id?: HubTab; href?: string; label: string; icon: typeof BookOpen }> = [
+    { id: "lessons", label: "Overview", icon: LayoutDashboard },
+    { id: "lessons", label: "My Lessons", icon: BookOpen },
+    { href: "/profile", label: "Learning DNA", icon: Activity },
+    { id: "graph", label: "Knowledge Map", icon: Network },
+    { href: "/playground", label: "Playground", icon: SlidersHorizontal },
+    { id: "glossary", label: "Saved Words", icon: Bookmark },
+    { href: "/doubts", label: "Community", icon: MessageSquareText },
+    { id: "upload", label: "Upload PDF", icon: FileUp },
+    { id: "prepost", label: "Quick Check", icon: ClipboardCheck },
+  ];
+
+  const renderSidebarContent = () => (
+    <nav aria-label="Student learning navigation" className="space-y-1">
+      {sidebarItems.map((item) => {
+        const Icon = item.icon;
+        const active = item.id !== undefined && tab === item.id && item.label !== "My Lessons";
+        const content = (
+          <>
+            <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+            {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+          </>
+        );
+        const cls = "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-heading font-semibold transition-colors cursor-pointer";
+        const style = {
+          backgroundColor: active ? "var(--vb-lavender)" : "transparent",
+          color: active ? "var(--vb-primary)" : "var(--vb-ink-muted)",
+        };
+
+        if (item.href) {
+          return (
+            <Link key={item.label} href={item.href} onClick={() => setMobileNavOpen(false)} className={cls} style={style}>
+              {content}
+            </Link>
+          );
+        }
+        return (
+          <button
+            key={item.label}
+            type="button"
+            onClick={() => {
+              setTab(item.id!);
+              setMobileNavOpen(false);
+            }}
+            className={cls}
+            style={style}
+          >
+            {content}
+          </button>
+        );
+      })}
+      <a
+        href="#downloads"
+        onClick={() => {
+          setTab("lessons");
+          setMobileNavOpen(false);
+        }}
+        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-heading font-semibold transition-colors"
+        style={{ color: "var(--vb-ink-muted)" }}
+      >
+        <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+        {!sidebarCollapsed && <span className="truncate">Downloads</span>}
+      </a>
+    </nav>
+  );
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8 w-full">
-      <div className="space-y-2 max-w-[66ch]">
-        <h1 id="main-heading" tabIndex={-1} className="font-editorial text-3xl sm:text-4xl">
-          Learning Hub &amp; Course Materials
-        </h1>
-        <p className="text-sm sm:text-base" style={{ color: "var(--vb-ink-muted)" }}>
-          Start from curated OpenStax <em>University Physics Vol. 1</em> Ch. 5 lessons (CC BY 4.0), upload your own course PDF, download offline lesson packs, or run a 3-item Pre/Post comprehension check.
-        </p>
-      </div>
-
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b pb-3" style={{ borderColor: "var(--vb-border)" }} role="tablist" aria-label="Learning hub sections">
-        {[
-          { id: "lessons", label: "Lessons & Offline", icon: BookOpen },
-          { id: "graph", label: "Knowledge Graph", icon: Network },
-          { id: "glossary", label: `Bilingual Glossary (${glossary.length})`, icon: Search },
-          { id: "upload", label: "Upload Course PDF", icon: FileUp },
-          { id: "prepost", label: "3-Item Pre/Post Check", icon: ClipboardCheck },
-        ].map(({ id, label, icon: Icon }) => {
-          const active = tab === id;
-          return (
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10 w-full">
+      <div className="flex flex-col lg:flex-row gap-8 items-start">
+        {/* Desktop Collapsible Sidebar */}
+        <aside
+          className={`hidden lg:flex flex-col shrink-0 rounded-3xl p-3.5 transition-all sticky top-24 ${sidebarCollapsed ? "w-[68px]" : "w-60"}`}
+          style={{
+            backgroundColor: "var(--vb-surface)",
+            boxShadow: "var(--vb-shadow-xs)",
+            border: "1px solid var(--vb-border)",
+          }}
+        >
+          <div className="flex items-center justify-between px-2 pb-3 mb-2 border-b" style={{ borderColor: "var(--vb-border)" }}>
+            {!sidebarCollapsed && (
+              <span className="font-heading font-bold text-xs uppercase tracking-wider" style={{ color: "var(--vb-ink-muted)" }}>
+                Study Menu
+              </span>
+            )}
             <button
-              key={id}
               type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setTab(id as typeof tab)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold border cursor-pointer"
-              style={{
-                backgroundColor: active ? "var(--vb-cobalt-action)" : "var(--vb-surface)",
-                color: active ? "#FFFFFF" : "var(--vb-ink)",
-                borderColor: active ? "var(--vb-cobalt-action)" : "var(--vb-border)",
-              }}
+              onClick={() => setSidebarCollapsed((v) => !v)}
+              className="p-1.5 rounded-lg cursor-pointer"
+              style={{ color: "var(--vb-ink-muted)" }}
+              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
             >
-              <Icon className="w-4 h-4" aria-hidden="true" />
-              <span>{label}</span>
+              {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
             </button>
-          );
-        })}
-      </div>
+          </div>
+          {renderSidebarContent()}
+        </aside>
 
-      {/* LESSONS TAB */}
-      {tab === "lessons" && (
-        <div className="space-y-8">
-          <div className="grid md:grid-cols-3 gap-5">
-            {lessons.map((lesson) => {
-              const saved = savedPackIds.has(lesson.id);
+        {/* Main Hub Content */}
+        <div className="flex-1 min-w-0 space-y-8 w-full">
+          {/* Header + Mobile menu trigger */}
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <StudentAvatar name={firstName} size={52} />
+              <div className="min-w-0">
+                <h1
+                  id="main-heading"
+                  tabIndex={-1}
+                  className="font-heading font-extrabold text-[1.75rem] sm:text-[2.25rem] leading-tight truncate"
+                  style={{ color: "var(--vb-ink)" }}
+                >
+                  Welcome back, {firstName}
+                </h1>
+                <p className="text-sm" style={{ color: "var(--vb-ink-muted)" }}>
+                  Pick up a physics lesson, explore your concept map, or practice key terms.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen((v) => !v)}
+              className="lg:hidden vb-btn-secondary px-3 min-h-10 shrink-0"
+              aria-expanded={mobileNavOpen}
+              aria-label="Toggle student menu"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+          </div>
+
+          {mobileNavOpen && (
+            <div className="lg:hidden vb-card p-3">{renderSidebarContent()}</div>
+          )}
+
+          {/* Compact section tabs for quick discoverability */}
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Learning hub sections">
+            {(
+              [
+                ["lessons", "Lessons", BookOpen],
+                ["graph", "Knowledge Graph", Network],
+                ["glossary", `Bilingual Glossary (${glossary.length})`, Search],
+                ["upload", "Upload PDF", FileUp],
+                ["prepost", "Quick Check", ClipboardCheck],
+              ] as const
+            ).map(([id, label, Icon]) => {
+              const active = tab === id;
               return (
-                <article key={lesson.id} className="vb-card p-6 flex flex-col gap-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="font-mono-tech text-[11px] px-2 py-0.5 rounded" style={{ backgroundColor: "var(--vb-cobalt-soft)", color: "var(--vb-cobalt-action)" }}>
-                      {lesson.conceptKey.replace(/_/g, " ")}
-                    </span>
-                    {saved && (
-                      <span className="vb-badge" style={{ backgroundColor: "var(--vb-sage-soft)", color: "var(--vb-sage)" }}>
-                        <CheckCircle2 className="w-3 h-3" aria-hidden="true" /> Offline Ready
-                      </span>
-                    )}
-                  </div>
-                  <div className="space-y-1.5">
-                    <h2 className="text-xl font-editorial font-semibold leading-snug">
-                      {lesson.titleEn}
-                    </h2>
-                    <p className="font-telugu text-sm" lang="te" style={{ color: "var(--vb-terracotta)" }}>
-                      {lesson.titleTe}
-                    </p>
-                    <p className="text-sm leading-relaxed" style={{ color: "var(--vb-ink-muted)" }}>
-                      {lesson.summaryEn}
-                    </p>
-                  </div>
-                  <p className="text-[11px] font-mono-tech mt-auto" style={{ color: "var(--vb-ink-muted)" }}>
-                    {lesson.chapterRef}
-                  </p>
-                  <div className="flex flex-wrap gap-2 pt-2 border-t" style={{ borderColor: "var(--vb-border)" }}>
-                    <Link href={`/learn/${lesson.id}`} className="vb-btn-primary flex-1 text-sm">
-                      <span>Open Studio</span>
-                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                    </Link>
-                    {saved ? (
-                      <button
-                        type="button"
-                        onClick={() => void handleDeletePack(lesson.id)}
-                        className="vb-btn-secondary px-3"
-                        aria-label={`Remove offline pack for ${lesson.titleEn}`}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={!isOnline || downloadingId === lesson.id}
-                        onClick={() => void handleDownloadPack(lesson.id)}
-                        className="vb-btn-secondary px-3 text-sm"
-                        aria-label={`Download ${lesson.titleEn} for offline access`}
-                      >
-                        <Download className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                </article>
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTab(id)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-heading font-semibold cursor-pointer transition-all"
+                  style={{
+                    backgroundColor: active ? "var(--vb-primary)" : "var(--vb-surface)",
+                    color: active ? "#FFFFFF" : "var(--vb-ink-muted)",
+                    boxShadow: active ? "0 4px 12px -4px rgba(91,76,240,0.45)" : "var(--vb-shadow-xs)",
+                  }}
+                >
+                  <Icon className="w-4 h-4" aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
               );
             })}
           </div>
 
-          <OfflineManagerCard
-            downloading={downloadingId === "lesson_newton_2nd"}
-            onDownloadSample={() => handleDownloadPack("lesson_newton_2nd")}
-          />
-
-          {materials.length > 0 && (
-            <section className="space-y-3">
-              <h2 className="text-lg font-semibold">Course Sources &amp; Attribution</h2>
-              <div className="grid sm:grid-cols-2 gap-4">
-                {materials.map((m) => (
-                  <div key={m.id} className="vb-card-muted p-4 space-y-1 text-sm">
-                    <div className="font-semibold">{m.title}</div>
-                    <div className="text-xs" style={{ color: "var(--vb-ink-muted)" }}>
-                      {m.authorAttribution} · License: {m.license} · {m.pageCount} page(s)
-                      {m.chunkCount !== undefined ? ` · ${m.chunkCount} grounded chunks` : ""}
+          {/* LESSONS & OVERVIEW TAB */}
+          {tab === "lessons" && (
+            <div className="space-y-8">
+              {/* Continue Learning Featured Card */}
+              {featuredLesson && (
+                <section
+                  className="rounded-[28px] p-6 sm:p-8 grid md:grid-cols-12 gap-6 items-center"
+                  style={{ backgroundColor: "var(--vb-lavender)" }}
+                >
+                  <div className="md:col-span-7 space-y-3">
+                    <span className="vb-badge bg-white text-[#5B4CF0]">
+                      {featuredProgress ? "Continue learning" : "Recommended start"}
+                    </span>
+                    <h2 className="font-heading font-extrabold text-2xl sm:text-3xl leading-tight" style={{ color: "var(--vb-ink)" }}>
+                      {featuredLesson.titleEn}
+                    </h2>
+                    <p className="text-sm sm:text-base max-w-md" style={{ color: "var(--vb-ink-muted)" }}>
+                      {featuredLesson.summaryEn}
+                    </p>
+                    <p className="text-xs font-heading font-semibold" style={{ color: "var(--vb-primary)" }}>
+                      {featuredProgress
+                        ? `${featuredProgress.completed} completed · ${featuredProgress.attempts} session(s)`
+                        : "Not started yet · English & తెలుగు"}
+                    </p>
+                    <div className="pt-1">
+                      <Link href={`/learn/${featuredLesson.id}`} className="vb-btn-primary">
+                        <span>{featuredProgress ? "Continue lesson" : "Start lesson"}</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </Link>
                     </div>
                   </div>
+                  <div className="md:col-span-5">
+                    <LessonArtwork lessonId={featuredLesson.id} />
+                  </div>
+                </section>
+              )}
+
+              {/* Illustrated Lesson Cards */}
+              <div className="grid md:grid-cols-3 gap-5">
+                {lessons.map((lesson) => {
+                  const saved = savedPackIds.has(lesson.id);
+                  const prog = getLessonProgress(lesson.id);
+                  return (
+                    <article
+                      key={lesson.id}
+                      className="vb-card p-5 flex flex-col gap-4 transition-transform duration-200 hover:-translate-y-1"
+                    >
+                      <LessonArtwork lessonId={lesson.id} />
+
+                      <div className="space-y-1.5 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-heading font-semibold" style={{ color: "var(--vb-primary)" }}>
+                            EN · తెలుగు
+                          </span>
+                          {saved && (
+                            <span className="inline-flex items-center gap-1 text-xs font-medium" style={{ color: "var(--vb-success)" }}>
+                              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              Saved
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="font-heading font-bold text-lg leading-snug" style={{ color: "var(--vb-ink)" }}>
+                          {lesson.titleEn}
+                        </h3>
+                        <p className="text-sm leading-relaxed" style={{ color: "var(--vb-ink-muted)" }}>
+                          {lesson.summaryEn}
+                        </p>
+                      </div>
+
+                      <div className="text-xs font-medium" style={{ color: prog ? "var(--vb-success)" : "var(--vb-ink-muted)" }}>
+                        {prog ? `${prog.completed} completed session(s)` : "Not started yet"}
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-1">
+                        <Link href={`/learn/${lesson.id}`} className="vb-btn-primary flex-1 text-sm min-h-10 py-2">
+                          <span>{prog ? "Continue" : "Start"}</span>
+                          <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                        </Link>
+                        {saved ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleDeletePack(lesson.id)}
+                            className="vb-btn-secondary px-3 min-h-10"
+                            aria-label={`Remove offline pack for ${lesson.titleEn}`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!isOnline || downloadingId === lesson.id}
+                            onClick={() => void handleDownloadPack(lesson.id)}
+                            className="vb-btn-secondary px-3 min-h-10"
+                            aria-label={`Download ${lesson.titleEn} for offline access`}
+                          >
+                            <Download className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Source info tucked neatly inside accessible expandable panel */}
+                      <details className="text-xs" style={{ color: "var(--vb-ink-muted)" }}>
+                        <summary className="cursor-pointer font-medium hover:underline">
+                          Textbook source
+                        </summary>
+                        <p className="mt-1">{lesson.chapterRef} · OpenStax University Physics Vol. 1 (CC BY 4.0)</p>
+                      </details>
+                    </article>
+                  );
+                })}
+              </div>
+
+              {/* Compact collapsible offline download manager */}
+              <OfflineManagerCard
+                downloading={downloadingId === "lesson_newton_2nd"}
+                onDownloadSample={() => handleDownloadPack("lesson_newton_2nd")}
+              />
+
+              {materials.length > 0 && (
+                <details className="text-xs px-2" style={{ color: "var(--vb-ink-muted)" }}>
+                  <summary className="cursor-pointer font-heading font-semibold">
+                    Course material credits ({materials.length})
+                  </summary>
+                  <ul className="mt-2 space-y-1.5 list-disc list-inside">
+                    {materials.map((m) => (
+                      <li key={m.id}>
+                        <strong style={{ color: "var(--vb-ink)" }}>{m.title}</strong> — {m.authorAttribution} ({m.license})
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+          )}
+
+          {/* KNOWLEDGE GRAPH TAB */}
+          {tab === "graph" && <KnowledgeGraph dna={dna} glossary={glossary} />}
+
+          {/* BILINGUAL GLOSSARY TAB */}
+          {tab === "glossary" && (
+            <section className="space-y-5">
+              <div className="max-w-md space-y-1.5">
+                <label htmlFor="glossary-search" className="text-sm font-heading font-semibold">
+                  Search English or Telugu words
+                </label>
+                <input
+                  id="glossary-search"
+                  type="search"
+                  value={glossaryQuery}
+                  onChange={(e) => setGlossaryQuery(e.target.value)}
+                  placeholder="e.g., friction, ఘర్షణ..."
+                  className="w-full rounded-xl border px-4 py-2.5 text-sm"
+                  style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface)" }}
+                />
+              </div>
+
+              <p className="text-xs" style={{ color: "var(--vb-ink-muted)" }}>
+                Telugu definitions labeled <strong>Draft</strong> await review by a fluent educator in{" "}
+                <Link href="/teacher" className="underline" style={{ color: "var(--vb-primary)" }}>
+                  For Teachers
+                </Link>
+                .
+              </p>
+
+              <div className="grid md:grid-cols-2 gap-4">
+                {filteredGlossary.map((term) => (
+                  <article key={term.id} className="vb-card p-5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="font-heading font-bold text-base" style={{ color: "var(--vb-ink)" }}>
+                          {term.termEn}
+                        </h3>
+                        <p className="font-telugu font-semibold text-base" lang="te" style={{ color: "var(--vb-primary)" }}>
+                          {term.termTe}
+                        </p>
+                      </div>
+                      <span
+                        className="vb-badge shrink-0"
+                        style={{
+                          backgroundColor: term.reviewStatus === "ai_draft" ? "var(--vb-peach)" : "var(--vb-mint)",
+                          color: term.reviewStatus === "ai_draft" ? "var(--vb-amber)" : "var(--vb-success)",
+                        }}
+                      >
+                        {term.reviewStatus === "ai_draft" ? "Draft" : "Verified"}
+                      </span>
+                    </div>
+                    <p className="text-sm" style={{ color: "var(--vb-ink)" }}>{term.definitionEn}</p>
+                    <p className="font-telugu text-xs" lang="te" style={{ color: "var(--vb-ink-muted)" }}>
+                      {term.definitionTe}
+                    </p>
+                    <p className="text-xs pt-2 border-t" style={{ borderColor: "var(--vb-border)", color: "var(--vb-ink-muted)" }}>
+                      Example: {term.exampleEn}
+                    </p>
+                  </article>
                 ))}
               </div>
             </section>
           )}
-        </div>
-      )}
 
-      {/* KNOWLEDGE GRAPH TAB */}
-      {tab === "graph" && <KnowledgeGraph dna={dna} glossary={glossary} />}
+          {/* UPLOAD PDF TAB */}
+          {tab === "upload" && (
+            <section className="max-w-3xl space-y-6">
+              <form onSubmit={handlePdfUpload} className="vb-card p-6 sm:p-7 space-y-5">
+                <div className="space-y-1.5">
+                  <h2 className="font-heading font-bold text-2xl">Upload a Textbook Chapter</h2>
+                  <p className="text-sm" style={{ color: "var(--vb-ink-muted)" }}>
+                    Add a PDF (up to 10 MB, 20 pages) to extract concepts, bilingual notes, and grounded Q&amp;A.
+                  </p>
+                </div>
 
-      {/* BILINGUAL GLOSSARY TAB */}
-      {tab === "glossary" && (
-        <section className="space-y-5">
-          <div className="max-w-md space-y-1">
-            <label htmlFor="glossary-search" className="text-sm font-semibold">
-              Search English or Telugu physics terms
-            </label>
-            <input
-              id="glossary-search"
-              type="search"
-              value={glossaryQuery}
-              onChange={(e) => setGlossaryQuery(e.target.value)}
-              placeholder="e.g., net force, friction, ఘర్షణ..."
-              className="w-full rounded-lg border px-3 py-2.5 text-sm"
-              style={{ borderColor: "var(--vb-border-strong)", backgroundColor: "var(--vb-surface)" }}
-            />
-          </div>
+                <label
+                  htmlFor="pdfFile"
+                  className="block rounded-2xl border-2 border-dashed p-6 text-center cursor-pointer transition-colors"
+                  style={{ borderColor: "var(--vb-border-strong)", backgroundColor: "var(--vb-surface-muted)" }}
+                >
+                  <Upload className="w-6 h-6 mx-auto mb-2" style={{ color: "var(--vb-primary)" }} aria-hidden="true" />
+                  <span className="font-heading font-semibold text-sm block">Select a PDF file</span>
+                  <input
+                    id="pdfFile"
+                    name="pdfFile"
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    required
+                    className="mt-3 text-xs max-w-full"
+                  />
+                </label>
 
-          <p className="text-xs" style={{ color: "var(--vb-ink-muted)" }}>
-            Review transparency: Terms marked <code>ai_draft</code> await fluent Telugu-speaker sign-off (teachers can mark terms verified in{" "}
-            <Link href="/teacher" className="underline">Teacher Insights</Link>).
-          </p>
+                {uploadError && (
+                  <p role="alert" className="text-sm font-medium" style={{ color: "var(--vb-crimson)" }}>
+                    {uploadError}
+                  </p>
+                )}
 
-          <div className="grid md:grid-cols-2 gap-4">
-            {filteredGlossary.map((term) => (
-              <article key={term.id} className="vb-card p-5 space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-semibold text-base">
-                      {term.termEn}{" "}
-                      {term.symbol && term.symbol !== "—" && (
-                        <code className="text-xs font-mono-tech ml-1 px-1.5 py-0.5 rounded" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
-                          {term.symbol}
-                        </code>
-                      )}
-                    </h3>
-                    <p className="font-telugu font-semibold text-base" lang="te" style={{ color: "var(--vb-terracotta)" }}>
-                      {term.termTe}
-                    </p>
-                  </div>
-                  <span
-                    className="vb-badge shrink-0"
-                    style={{
-                      backgroundColor: term.reviewStatus === "ai_draft" ? "var(--vb-amber-soft)" : "var(--vb-sage-soft)",
-                      color: term.reviewStatus === "ai_draft" ? "var(--vb-amber)" : "var(--vb-sage)",
+                <div className="flex flex-wrap gap-3">
+                  <button type="submit" disabled={uploading || !isOnline} className="vb-btn-primary">
+                    <Upload className="w-4 h-4" aria-hidden="true" />
+                    <span>{uploading ? "Processing…" : "Upload & Process"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="vb-btn-secondary"
+                    onClick={async () => {
+                      setUploadError(null);
+                      setUploadStage(7);
+                      const res = await fetch("/api/lessons/lesson_newton_2nd");
+                      if (res.ok) {
+                        const data = await res.json();
+                        setUploadResult({
+                          material: data.material,
+                          chunks: data.chunks,
+                          extractorUsed: "Sample chapter (OpenStax Ch. 5)",
+                          suggestedGlossaryCount: data.glossary.length,
+                        });
+                      }
                     }}
                   >
-                    {term.reviewStatus === "ai_draft" ? "Draft · Unreviewed" : "Reviewed"}
-                  </span>
+                    Load Sample Chapter
+                  </button>
                 </div>
-                <p className="text-sm">{term.definitionEn}</p>
-                <p className="font-telugu text-xs" lang="te" style={{ color: "var(--vb-ink-muted)" }}>
-                  {term.definitionTe}
-                </p>
-                <p className="text-xs italic pt-1 border-t" style={{ borderColor: "var(--vb-border)", color: "var(--vb-ink-muted)" }}>
-                  Example: {term.exampleEn}
-                </p>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
 
-      {/* PDF UPLOAD TAB */}
-      {tab === "upload" && (
-        <section className="max-w-3xl space-y-6">
-          <form onSubmit={handlePdfUpload} className="vb-card p-6 space-y-4">
-            <h2 className="text-xl font-editorial font-semibold">Upload Your Own Textbook Chapter (PDF)</h2>
-            <p className="text-sm" style={{ color: "var(--vb-ink-muted)" }}>
-              PDFs (≤ 10 MB, up to 20 pages) are parsed using <strong>Gemini multimodal extraction</strong> when <code>GEMINI_API_KEY</code> is set (preserving equations, diagrams, and Telugu summaries), or deterministic <strong><code>unpdf</code></strong> chunking locally.
-            </p>
-            <div className="space-y-2">
-              <label htmlFor="pdfFile" className="block text-sm font-semibold">
-                Choose a PDF file
-              </label>
-              <input
-                id="pdfFile"
-                name="pdfFile"
-                type="file"
-                accept="application/pdf,.pdf"
-                required
-                className="block w-full text-sm file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border file:font-semibold file:cursor-pointer"
-              />
-            </div>
-            {uploadError && (
-              <p role="alert" className="text-sm font-medium" style={{ color: "var(--vb-crimson)" }}>
-                {uploadError}
-              </p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <button type="submit" disabled={uploading || !isOnline} className="vb-btn-primary">
-                <Upload className="w-4 h-4" aria-hidden="true" />
-                <span>{uploading ? "Processing Pipeline…" : "Upload & Extract Chunks"}</span>
-              </button>
-              <button
-                type="button"
-                className="vb-btn-secondary"
-                onClick={async () => {
-                  setUploadError(null);
-                  setUploadStage(7);
-                  const res = await fetch("/api/lessons/lesson_newton_2nd");
-                  if (res.ok) {
-                    const data = await res.json();
-                    setUploadResult({
-                      material: data.material,
-                      chunks: data.chunks,
-                      extractorUsed: "preloaded_openstax_ch5",
-                      suggestedGlossaryCount: data.glossary.length,
-                    });
-                  }
-                }}
-              >
-                Load Sample Chapter (OpenStax Ch. 5)
-              </button>
-            </div>
+                {uploadStage > 0 && (
+                  <ol className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-2 text-[11px]" aria-label="Processing stages">
+                    {[
+                      "1. Extracting content",
+                      "2. Identifying concepts",
+                      "3. Mapping prerequisites",
+                      "4. Extracting terms",
+                      "5. Bilingual summaries",
+                      "6. Creating questions",
+                      "7. Validating physics math",
+                    ].map((stage, idx) => {
+                      const done = uploadStage > idx + 1 || (!uploading && uploadStage === 7);
+                      const active = uploading && uploadStage === idx + 1;
+                      return (
+                        <li
+                          key={stage}
+                          className="px-3 py-2 rounded-xl font-medium"
+                          style={{
+                            backgroundColor: done ? "var(--vb-mint)" : active ? "var(--vb-lavender)" : "var(--vb-surface-muted)",
+                            color: done ? "var(--vb-success)" : active ? "var(--vb-primary)" : "var(--vb-ink-muted)",
+                          }}
+                        >
+                          {done ? `✓ ${stage}` : stage}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </form>
 
-            {uploadStage > 0 && (
-              <ol className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-2 text-[11px]" aria-label="PDF processing stages">
-                {[
-                  { label: "1. Extracting content", auto: true },
-                  { label: "2. Identifying concepts", auto: true },
-                  { label: "3. Mapping prerequisites (curated graph)", auto: false },
-                  { label: "4. Extracting vocabulary (Gemini)", auto: true },
-                  { label: "5. Generating bilingual notes (Gemini)", auto: true },
-                  { label: "6. Creating variants (curated / live)", auto: false },
-                  { label: "7. Validating physics math (deterministic)", auto: false },
-                ].map((stage, idx) => {
-                  const done = uploadStage > idx + 1 || (!uploading && uploadStage === 7);
-                  const active = uploading && uploadStage === idx + 1;
-                  return (
-                    <li
-                      key={stage.label}
-                      className="px-2.5 py-2 rounded-lg border font-medium"
-                      style={{
-                        borderColor: done ? "var(--vb-sage)" : active ? "var(--vb-cobalt-action)" : "var(--vb-border)",
-                        backgroundColor: done ? "var(--vb-sage-soft)" : active ? "var(--vb-cobalt-soft)" : "var(--vb-surface-muted)",
-                        color: done ? "var(--vb-sage)" : active ? "var(--vb-cobalt-action)" : "var(--vb-ink-muted)",
-                      }}
-                    >
-                      {done ? `✓ ${stage.label}` : stage.label}
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-          </form>
+              {uploadResult && (
+                <div className="vb-card p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-heading font-bold text-lg">Ready: {uploadResult.material.title}</h3>
+                    <span className="vb-badge" style={{ backgroundColor: "var(--vb-mint)", color: "var(--vb-success)" }}>
+                      {uploadResult.chunks.length} sections
+                    </span>
+                  </div>
 
-          {uploadResult && (
-            <div className="vb-card p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-lg font-semibold">Ingested: {uploadResult.material.title}</h3>
-                <span className="vb-badge" style={{ backgroundColor: "var(--vb-sage-soft)", color: "var(--vb-sage)" }}>
-                  Extractor: {uploadResult.extractorUsed}
-                </span>
-              </div>
-              <p className="text-xs" style={{ color: "var(--vb-ink-muted)" }}>
-                Created {uploadResult.chunks.length} grounded chunks
-                {uploadResult.suggestedGlossaryCount > 0 ? ` and ${uploadResult.suggestedGlossaryCount} draft Telugu glossary terms` : ""}.
-              </p>
-              <div className="space-y-3">
-                {uploadResult.chunks.slice(0, 4).map((c) => (
-                  <div key={c.id} className="vb-card-muted p-4 space-y-1 text-sm">
-                    <div className="font-mono-tech text-xs" style={{ color: "var(--vb-cobalt-action)" }}>
-                      {c.chapter} · {c.section} · {c.pageLabel} — {c.heading}
+                  <div className="space-y-3">
+                    {uploadResult.chunks.slice(0, 3).map((c) => (
+                      <div key={c.id} className="rounded-2xl p-4 space-y-1 text-sm" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+                        <div className="text-xs font-heading font-semibold" style={{ color: "var(--vb-primary)" }}>
+                          {c.pageLabel} — {c.heading}
+                        </div>
+                        <p className="text-xs leading-relaxed line-clamp-3">{c.contentEn}</p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="pt-3 border-t space-y-2.5" style={{ borderColor: "var(--vb-border)" }}>
+                    <label htmlFor="pdf-ask-input" className="text-sm font-heading font-semibold block">
+                      Ask a question about this chapter
+                    </label>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        id="pdf-ask-input"
+                        type="text"
+                        value={pdfQuery}
+                        onChange={(e) => setPdfQuery(e.target.value)}
+                        placeholder="Summarize the key idea in English and Telugu…"
+                        className="flex-1 rounded-xl border px-3.5 py-2.5 text-sm"
+                        style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }}
+                      />
+                      <button
+                        type="button"
+                        disabled={pdfQuerying || !pdfQuery.trim()}
+                        onClick={async () => {
+                          setPdfQuerying(true);
+                          try {
+                            const res = await fetch(`/api/materials/${uploadResult.material.id}/ask`, {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ question: pdfQuery.trim(), language: "bilingual" }),
+                            });
+                            if (res.ok) setPdfAnswer(await res.json());
+                          } finally {
+                            setPdfQuerying(false);
+                          }
+                        }}
+                        className="vb-btn-primary text-sm shrink-0"
+                      >
+                        {pdfQuerying ? "Searching…" : "Ask Chapter"}
+                      </button>
                     </div>
-                    <p className="text-xs leading-relaxed line-clamp-4">{c.contentEn}</p>
-                    {c.conceptTags.length > 0 && (
-                      <div className="flex flex-wrap gap-1 pt-1">
-                        {c.conceptTags.map((t) => (
-                          <span key={t} className="text-[11px] px-2 py-0.5 rounded border" style={{ borderColor: "var(--vb-border)" }}>
-                            {t}
-                          </span>
-                        ))}
+                    {pdfAnswer && (
+                      <div className="rounded-2xl p-4 space-y-2 text-sm" style={{ backgroundColor: "var(--vb-lavender)" }}>
+                        <p className="whitespace-pre-wrap leading-relaxed">{pdfAnswer.answer}</p>
+                        {pdfAnswer.citationLabels.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {pdfAnswer.citationLabels.map((lbl) => (
+                              <span key={lbl} className="vb-badge bg-white text-[#5B4CF0]">{lbl}</span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* QUICK PRE/POST CHECK TAB */}
+          {tab === "prepost" && (
+            <section className="max-w-3xl space-y-6">
+              <div className="space-y-3">
+                <h2 className="font-heading font-bold text-2xl">Quick 3-Item Check</h2>
+                <p className="text-sm" style={{ color: "var(--vb-ink-muted)" }}>
+                  Compare your score before and after studying with equivalent questions.
+                </p>
+                <div className="inline-flex p-1.5 rounded-2xl" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+                  <button
+                    type="button"
+                    aria-pressed={checkMode === "pre"}
+                    onClick={() => setCheckMode("pre")}
+                    className="px-4 py-2 rounded-xl text-sm font-heading font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: checkMode === "pre" ? "var(--vb-surface)" : "transparent",
+                      color: checkMode === "pre" ? "var(--vb-primary)" : "var(--vb-ink-muted)",
+                    }}
+                  >
+                    Pre-Test {checkScores.pre !== undefined ? `(${checkScores.pre}/3)` : ""}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={checkMode === "post"}
+                    onClick={() => setCheckMode("post")}
+                    className="px-4 py-2 rounded-xl text-sm font-heading font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: checkMode === "post" ? "var(--vb-surface)" : "transparent",
+                      color: checkMode === "post" ? "var(--vb-primary)" : "var(--vb-ink-muted)",
+                    }}
+                  >
+                    Post-Test {checkScores.post !== undefined ? `(${checkScores.post}/3)` : ""}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                {activeItems.map((item, idx) => (
+                  <fieldset key={item.id} className="vb-card p-6 space-y-3">
+                    <legend className="text-xs font-heading font-semibold" style={{ color: "var(--vb-primary)" }}>
+                      Question {idx + 1} of 3
+                    </legend>
+                    <p className="font-heading font-semibold text-lg leading-snug">{item.stemEn}</p>
+                    <div className="grid sm:grid-cols-2 gap-2.5">
+                      {item.options.map((opt) => {
+                        const checked = checkAnswers[item.id] === opt.id;
+                        return (
+                          <label
+                            key={opt.id}
+                            className="flex items-center gap-3 p-3.5 rounded-2xl cursor-pointer text-sm font-medium transition-colors"
+                            style={{
+                              backgroundColor: checked ? "var(--vb-lavender)" : "var(--vb-surface-muted)",
+                              color: checked ? "var(--vb-primary-dark)" : "var(--vb-ink)",
+                              boxShadow: checked ? "0 0 0 2px var(--vb-primary)" : "none",
+                            }}
+                          >
+                            <input
+                              type="radio"
+                              name={item.id}
+                              value={opt.id}
+                              checked={checked}
+                              onChange={() => setCheckAnswers((prev) => ({ ...prev, [item.id]: opt.id }))}
+                              className="sr-only"
+                            />
+                            <span
+                              className="w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center"
+                              style={{ borderColor: checked ? "var(--vb-primary)" : "var(--vb-border-strong)" }}
+                            >
+                              {checked && <span className="w-2 h-2 rounded-full" style={{ backgroundColor: "var(--vb-primary)" }} />}
+                            </span>
+                            <span>{opt.labelEn}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
                 ))}
               </div>
 
-              {/* Immediate source-grounded bilingual Q&A against the uploaded PDF */}
-              <div className="pt-4 border-t space-y-3" style={{ borderColor: "var(--vb-border)" }}>
-                <h4 className="text-sm font-semibold">Ask a Bilingual Question About This Uploaded PDF</h4>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <label htmlFor="pdf-ask-input" className="visually-hidden">
-                    Question about uploaded PDF
-                  </label>
-                  <input
-                    id="pdf-ask-input"
-                    type="text"
-                    value={pdfQuery}
-                    onChange={(e) => setPdfQuery(e.target.value)}
-                    placeholder="e.g., Summarize the main force equation in Telugu + English"
-                    className="flex-1 rounded-lg border px-3 py-2 text-sm"
-                    style={{ borderColor: "var(--vb-border-strong)", backgroundColor: "var(--vb-bg)" }}
-                  />
-                  <button
-                    type="button"
-                    disabled={pdfQuerying || !pdfQuery.trim()}
-                    onClick={async () => {
-                      setPdfQuerying(true);
-                      try {
-                        const res = await fetch(`/api/materials/${uploadResult.material.id}/ask`, {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ question: pdfQuery.trim(), language: "bilingual" }),
-                        });
-                        if (res.ok) setPdfAnswer(await res.json());
-                      } finally {
-                        setPdfQuerying(false);
-                      }
-                    }}
-                    className="vb-btn-primary text-sm shrink-0"
-                  >
-                    {pdfQuerying ? "Searching…" : "Ask PDF"}
-                  </button>
-                </div>
-                {pdfAnswer && (
-                  <div className="vb-card-muted p-4 space-y-2 text-sm">
-                    <div className="text-[11px] font-mono-tech uppercase" style={{ color: "var(--vb-cobalt-action)" }}>
-                      {pdfAnswer.generationOrigin === "gemini_live" ? "Gemini Live · PDF-Grounded" : "Direct Uploaded Passage Excerpt"}
-                    </div>
-                    <p className="whitespace-pre-wrap leading-relaxed">{pdfAnswer.answer}</p>
-                    {pdfAnswer.citationLabels.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {pdfAnswer.citationLabels.map((lbl) => (
-                          <span key={lbl} className="text-[11px] font-mono-tech px-2 py-0.5 rounded border" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface)" }}>
-                            {lbl}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+              <div className="flex flex-wrap items-center gap-4">
+                <button
+                  type="button"
+                  className="vb-btn-primary"
+                  onClick={() => {
+                    const score = activeItems.filter((it) => checkAnswers[it.id] === it.correctOptionId).length;
+                    setCheckScores((prev) => ({ ...prev, [checkMode]: score }));
+                    announce(`${checkMode}-test scored ${score} out of 3.`);
+                  }}
+                >
+                  Check Score
+                </button>
+                {checkScores.pre !== undefined && checkScores.post !== undefined && (
+                  <span className="vb-badge" style={{ backgroundColor: "var(--vb-mint)", color: "var(--vb-success)" }}>
+                    Score change: {checkScores.pre}/3 → {checkScores.post}/3
+                  </span>
                 )}
               </div>
-            </div>
+            </section>
           )}
-        </section>
-      )}
-
-      {/* 3-ITEM PRE/POST CHECK TAB */}
-      {tab === "prepost" && (
-        <section className="max-w-3xl space-y-6">
-          <div className="space-y-2">
-            <h2 className="text-xl font-editorial font-semibold">Measurable 3-Item Comprehension Check</h2>
-            <p className="text-sm" style={{ color: "var(--vb-ink-muted)" }}>
-              Designed for real pilot testing: record learners’ comparable scores out of 3 <em>before</em> and <em>after</em> VidyaBridge support.
-            </p>
-            <div className="flex gap-2 pt-1">
-              <button
-                type="button"
-                aria-pressed={checkMode === "pre"}
-                onClick={() => setCheckMode("pre")}
-                className={checkMode === "pre" ? "vb-btn-primary text-sm" : "vb-btn-secondary text-sm"}
-              >
-                Pre-Test {checkScores.pre !== undefined ? `(${checkScores.pre}/3)` : ""}
-              </button>
-              <button
-                type="button"
-                aria-pressed={checkMode === "post"}
-                onClick={() => setCheckMode("post")}
-                className={checkMode === "post" ? "vb-btn-primary text-sm" : "vb-btn-secondary text-sm"}
-              >
-                Equivalent Post-Test {checkScores.post !== undefined ? `(${checkScores.post}/3)` : ""}
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {activeItems.map((item, idx) => (
-              <fieldset key={item.id} className="vb-card p-5 space-y-3">
-                <legend className="text-xs font-mono-tech" style={{ color: "var(--vb-ink-muted)" }}>
-                  Item {idx + 1}/3 · {item.citation}
-                </legend>
-                <p className="font-editorial text-lg">{item.stemEn}</p>
-                <div className="grid sm:grid-cols-2 gap-2">
-                  {item.options.map((opt) => (
-                    <label
-                      key={opt.id}
-                      className="flex items-center gap-2.5 p-3 rounded-lg border cursor-pointer text-sm"
-                      style={{
-                        borderColor: checkAnswers[item.id] === opt.id ? "var(--vb-cobalt-action)" : "var(--vb-border)",
-                        backgroundColor: checkAnswers[item.id] === opt.id ? "var(--vb-cobalt-soft)" : "var(--vb-surface)",
-                      }}
-                    >
-                      <input
-                        type="radio"
-                        name={item.id}
-                        value={opt.id}
-                        checked={checkAnswers[item.id] === opt.id}
-                        onChange={() => setCheckAnswers((prev) => ({ ...prev, [item.id]: opt.id }))}
-                      />
-                      <span>{opt.labelEn}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4">
-            <button
-              type="button"
-              className="vb-btn-primary"
-              onClick={() => {
-                const score = activeItems.filter((it) => checkAnswers[it.id] === it.correctOptionId).length;
-                setCheckScores((prev) => ({ ...prev, [checkMode]: score }));
-                announce(`${checkMode}-test scored ${score} out of 3.`);
-              }}
-            >
-              Score {checkMode === "pre" ? "Pre-Test" : "Post-Test"}
-            </button>
-            {checkScores.pre !== undefined && checkScores.post !== undefined && (
-              <span className="vb-badge" style={{ backgroundColor: "var(--vb-sage-soft)", color: "var(--vb-sage)" }}>
-                Observed Gain: {checkScores.pre}/3 → {checkScores.post}/3 (n = 1 learner, local check)
-              </span>
-            )}
-          </div>
-        </section>
-      )}
+        </div>
+      </div>
     </main>
   );
 }

@@ -1,8 +1,9 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,12 +12,12 @@ import {
   Play,
   RotateCcw,
   ShieldAlert,
-  SkipForward,
 } from "lucide-react";
 import { DEMO_PERSONAS } from "@/lib/data/seed";
 import { BARRIER_META, VARIANT_LABELS } from "@/lib/constants/barriers";
 import { formatPct } from "@/lib/utils";
 import type { AttemptEvent, DiagnosticSession, QuestionTemplate } from "@/types/domain";
+import { StudentAvatar } from "@/components/brand/StudentAvatar";
 import { BeliefStateBars, BarrierIcon } from "@/components/diagnostic/BeliefStateBars";
 import { WhyThisDiagnosis } from "@/components/diagnostic/WhyThisDiagnosis";
 import { WhatIfLab } from "@/components/diagnostic/WhatIfLab";
@@ -26,7 +27,7 @@ interface ProbeDetail {
   label: string;
   changed: string;
   constant: string;
-  whySelected: string;
+  promptPreview?: string;
   response: string;
   passed: boolean;
   evidenceNote: string;
@@ -43,49 +44,73 @@ interface RunResult {
   probesUsed: ProbeDetail[];
 }
 
-const GUIDED_STEPS = [
-  { num: 1, title: "Shared Baseline", time: "0–25s", hint: "All 4 students submit 8 m/s² on the exact same OpenStax problem." },
-  { num: 2, title: "Controlled Checks", time: "25–45s", hint: "One variable changes per probe while physics & numbers stay constant." },
-  { num: 3, title: "Evidence Timeline", time: "45–55s", hint: "Backend updates Bayesian posteriors transparently after each answer." },
-  { num: 4, title: "Outcomes", time: "55–65s", hint: "Lakshmi, Rahul, Priya & Ananya diverge via the live engine." },
-  { num: 5, title: "Personalised Support", time: "65–75s", hint: "Each learner receives support matched to the observed barrier." },
-  { num: 6, title: "Fresh Reassessment", time: "75–90s", hint: "Unhinted new-number problem tests real independent transfer." },
+const STEPS = [
+  { num: 1, title: "Question" },
+  { num: 2, title: "Investigation" },
+  { num: 3, title: "Discovery" },
+  { num: 4, title: "Personalised Help" },
+  { num: 5, title: "Reassessment" },
 ];
 
-const CONSTANT_DESC = "Mass (5 kg), push (30 N right), friction (10 N left), units (m/s²), and correct answer (4 m/s²) remain identical.";
+const PLAIN_OUTCOMES: Record<string, string> = {
+  Lakshmi: "Lakshmi understands the physics. Some English technical terms may be getting in her way.",
+  Rahul: "Rahul read the question clearly. His idea of opposing forces needs a quick visual reset.",
+  Priya: "Priya grasps the physics concepts. Turning the words into a free-body diagram unlocks the answer.",
+  Ananya: "Ananya’s responses point in different directions — so we pause and invite a teacher to review instead of guessing.",
+};
 
-function whyVariantSelected(variantType: string, idx: number): string {
-  if (idx === 0 && variantType === "telugu_parallel") {
-    return "Selected first to separate language access from physics/math understanding.";
-  }
-  if (variantType === "glossary_scaffold") {
-    return "Selected after Telugu pass to isolate technical vocabulary from sentence syntax.";
-  }
-  if (variantType === "visual_fbd") {
-    return "Selected after Telugu miss to test whether spatial representation alone unlocks the solution.";
-  }
-  if (variantType === "concept_contrast") {
-    return "Selected to directly test the underlying Newton's 2nd Law mental model (same force, different mass).";
-  }
-  return "Selected by Expected Information Gain to maximize uncertainty reduction.";
-}
+const INTERVENTIONS: Record<string, { title: string; desc: string; cta: string; href: string; bg: string }> = {
+  Lakshmi: {
+    title: "Bilingual Term Bridge",
+    desc: "Quick EN ↔ తెలుగు flashcards for just the missing words: net force (ఫలిత బలం) and friction (ఘర్షణ).",
+    cta: "Open Glossary",
+    href: "/learn?tab=glossary",
+    bg: "var(--vb-lavender)",
+  },
+  Rahul: {
+    title: "Interactive Force Playground",
+    desc: "Push an autorickshaw with opposing friction so subtracting forces becomes intuitive.",
+    cta: "Open Playground",
+    href: "/playground",
+    bg: "var(--vb-mint)",
+  },
+  Priya: {
+    title: "Visual Free-Body Builder",
+    desc: "Convert word problems directly into left and right force arrows before calculating.",
+    cta: "Open Playground",
+    href: "/playground",
+    bg: "var(--vb-lavender)",
+  },
+  Ananya: {
+    title: "Teacher Review Escalation",
+    desc: "We share her responses and uncertainty note with a teacher rather than forcing a guess.",
+    cta: "Open Teacher View",
+    href: "/teacher",
+    bg: "var(--vb-peach)",
+  },
+};
 
 function CompareDemoInner() {
   const searchParams = useSearchParams();
   const paramMode = searchParams.get("mode");
+  const paramFocus = searchParams.get("focus");
   const initialMode =
     paramMode === "explore"
       ? "explore"
       : paramMode === "whatif"
         ? "whatif"
         : "guided";
-  const initialAutoplay = searchParams.get("autoplay") === "1";
 
   const [mode, setMode] = useState<"guided" | "explore" | "whatif">(initialMode);
-  const [guidedStep, setGuidedStep] = useState<number>(1);
-  const [autoplay, setAutoplay] = useState<boolean>(initialAutoplay);
+  const [step, setStep] = useState<number>(1);
+  const [autoplay, setAutoplay] = useState<boolean>(searchParams.get("autoplay") === "1");
   const [running, setRunning] = useState(false);
   const [results, setResults] = useState<RunResult[]>([]);
+  const [selectedName, setSelectedName] = useState<string>(
+    DEMO_PERSONAS.find((p) => p.displayName.toLowerCase().includes((paramFocus ?? "").toLowerCase()))?.displayName ??
+      DEMO_PERSONAS[0].displayName
+  );
+  const [activeProbeIdx, setActiveProbeIdx] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
 
   const runPersonaThroughLiveEngine = useCallback(
@@ -99,7 +124,7 @@ function CompareDemoInner() {
           mode: "demo_walkthrough",
         }),
       });
-      if (!startRes.ok) throw new Error(`Failed to start session for ${persona.displayName}`);
+      if (!startRes.ok) throw new Error(`Could not start diagnostic session for ${persona.displayName}`);
       const started = (await startRes.json()) as {
         session: DiagnosticSession;
         baseQuestion: QuestionTemplate;
@@ -135,11 +160,10 @@ function CompareDemoInner() {
       let guard = 0;
       let reassessmentQuestion: QuestionTemplate | null = null;
       while (currentSession.status === "probing" && currentQ && guard < 4) {
-        const idx = guard;
         guard++;
         const scripted = persona.probeResponses[currentQ.variantType] ?? {
           optionId: "opt_b",
-          reasoning: "Unsure on this variant.",
+          reasoning: "Unsure on this version.",
           reasoningLang: "en" as const,
           confidence: 2 as const,
         };
@@ -168,11 +192,8 @@ function CompareDemoInner() {
           variantType: currentQ.variantType,
           label: VARIANT_LABELS[currentQ.variantType]?.labelEn ?? currentQ.variantType,
           changed: VARIANT_LABELS[currentQ.variantType]?.singleChange ?? currentQ.variantType,
-          constant:
-            currentQ.variantType === "concept_contrast"
-              ? "Qualitative isolation: same 20 N force comparing 5 kg vs 10 kg."
-              : CONSTANT_DESC,
-          whySelected: whyVariantSelected(currentQ.variantType, idx),
+          constant: "Same 5 kg cart, 30 N right, 10 N left, correct answer 4 m/s².",
+          promptPreview: currentQ.stemEn,
           response: scripted.reasoning,
           passed: probeData.attempt.isCorrect,
           evidenceNote: latestHistory?.deltaNote ?? "",
@@ -197,10 +218,11 @@ function CompareDemoInner() {
     []
   );
 
-  const handleRunAll = useCallback(async () => {
+  const handleRunAll = async () => {
     setRunning(true);
     setError(null);
     setResults([]);
+    setActiveProbeIdx(0);
     try {
       const next: RunResult[] = [];
       for (const p of DEMO_PERSONAS) {
@@ -208,17 +230,22 @@ function CompareDemoInner() {
         next.push(res);
         setResults([...next]);
       }
-      if (mode === "guided" && guidedStep === 1) {
-        setGuidedStep(2);
-      }
+      setStep((s) => (s === 1 ? 2 : s));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to run comparison.");
+      setError(err instanceof Error ? err.message : "Could not run the demo right now.");
     } finally {
       setRunning(false);
     }
-  }, [guidedStep, mode, runPersonaThroughLiveEngine]);
+  };
+
+  const handleRunAllRef = useRef(handleRunAll);
+  useEffect(() => {
+    handleRunAllRef.current = handleRunAll;
+  });
 
   const handleRunOne = async (persona: (typeof DEMO_PERSONAS)[number]) => {
+    setSelectedName(persona.displayName);
+    setActiveProbeIdx(0);
     setRunning(true);
     setError(null);
     try {
@@ -228,493 +255,654 @@ function CompareDemoInner() {
         return [...filtered, res];
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to run scenario.");
+      setError(err instanceof Error ? err.message : "Could not run scenario.");
     } finally {
       setRunning(false);
     }
   };
 
-  const handleCompleteReassessment = useCallback(
-    async (index: number) => {
-      const item = results[index];
-      const reQ = item?.reassessmentQuestion;
-      if (!item || !reQ || item.reassessmentDone) return;
-      const res = await fetch(`/api/sessions/${item.session.id}/attempt`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          questionId: reQ.id,
-          stage: "reassessment",
-          selectedOptionId: reQ.correctOptionId,
-          confidenceRating: 5,
-          reasoningText: "Simulated fresh unhinted English solve after matched intervention.",
-          reasoningLang: "en",
-          useLiveAiVariants: false,
-        }),
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) as {
-        attempt: AttemptEvent;
-        session: DiagnosticSession;
-      };
+  const handleReassess = async (personaName: string) => {
+    const idx = results.findIndex((r) => r.personaName === personaName);
+    const item = results[idx];
+    const reQ = item?.reassessmentQuestion;
+    if (!item || !reQ || item.reassessmentDone) return;
+    const res = await fetch(`/api/sessions/${item.session.id}/attempt`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        questionId: reQ.id,
+        stage: "reassessment",
+        selectedOptionId: reQ.correctOptionId,
+        confidenceRating: 5,
+        reasoningText: "Simulated independent English solve after matched support.",
+        reasoningLang: "en",
+        useLiveAiVariants: false,
+      }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { session: DiagnosticSession };
       setResults((prev) =>
-        prev.map((r, i) =>
-          i === index
-            ? {
-                ...r,
-                session: data.session,
-                attempts: [...r.attempts, data.attempt],
-                reassessmentDone: true,
-              }
-            : r
-        )
+        prev.map((r, i) => (i === idx ? { ...r, session: data.session, reassessmentDone: true } : r))
       );
-    },
-    [results]
-  );
-
-  // Trigger live run asynchronously when autoplay starts from landing page
-  useEffect(() => {
-    if (!autoplay || results.length > 0 || running) return;
-    const t = setTimeout(() => {
-      void handleRunAll();
-    }, 0);
-    return () => clearTimeout(t);
-  }, [autoplay, handleRunAll, results.length, running]);
-
-  // 90-second guided demo auto-advance timer (pausable)
-  useEffect(() => {
-    if (mode !== "guided" || !autoplay || running || results.length < 4) return;
-    if (guidedStep >= 6) {
-      const stopTimer = setTimeout(() => setAutoplay(false), 0);
-      return () => clearTimeout(stopTimer);
     }
-    const timer = setTimeout(() => {
-      setGuidedStep((s) => Math.min(6, s + 1));
-    }, 8000);
-    return () => clearTimeout(timer);
-  }, [autoplay, guidedStep, mode, results.length, running]);
-
-  const handleReset = () => {
-    setAutoplay(false);
-    setResults([]);
-    setGuidedStep(1);
-    setError(null);
   };
 
-  const showOutcomes = mode === "explore" || guidedStep >= 4;
-  const showInterventions = mode === "explore" || guidedStep >= 5;
-  const showReassessment = mode === "explore" || guidedStep >= 6;
+  useEffect(() => {
+    if (!autoplay || mode !== "guided") return;
+    if (step === 1 && results.length === 0 && !running) {
+      const t = setTimeout(() => {
+        void handleRunAllRef.current();
+      }, 0);
+      return () => clearTimeout(t);
+    }
+    if (step >= 5) {
+      const t = setTimeout(() => setAutoplay(false), 0);
+      return () => clearTimeout(t);
+    }
+    const timer = setTimeout(() => {
+      setStep((s) => Math.min(5, s + 1));
+    }, 4500);
+    return () => clearTimeout(timer);
+  }, [autoplay, mode, results.length, running, step]);
+
+  const activePersona = DEMO_PERSONAS.find((p) => p.displayName === selectedName) ?? DEMO_PERSONAS[0];
+  const activeResult = results.find((r) => r.personaName === selectedName) ?? null;
+  const activeKey = activePersona.displayName.split(" ")[0];
+  const progressPct = (step / STEPS.length) * 100;
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8 w-full">
+    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8 w-full">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-        <div className="space-y-3 max-w-[68ch]">
-          <span
-            className="vb-badge border"
-            style={{ backgroundColor: "var(--vb-amber-soft)", color: "var(--vb-amber)", borderColor: "var(--vb-amber)" }}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5">
+        <div className="space-y-2 max-w-xl">
+          <p className="text-sm font-heading font-semibold" style={{ color: "var(--vb-primary)" }}>
+            Interactive diagnostic walkthrough
+          </p>
+          <h1
+            id="main-heading"
+            tabIndex={-1}
+            className="font-heading font-extrabold text-[2.1rem] sm:text-[2.75rem] leading-[1.08]"
+            style={{ color: "var(--vb-ink)" }}
           >
-            Simulated Student Responses · Live Diagnostic Engine (4 Cases)
-          </span>
-          <h1 id="main-heading" tabIndex={-1} className="font-editorial text-3xl sm:text-4xl leading-tight">
-            Live Diagnostic Demo: Same <span className="font-mono-tech">8 m/s²</span>, Four Real Paths
+            Let’s find out why.
           </h1>
-          <p className="text-sm sm:text-base leading-relaxed" style={{ color: "var(--vb-ink-muted)" }}>
-            Every student below starts from the identical baseline question and calls the <strong>real backend API &amp; Bayesian engine</strong>. Nothing is hardcoded. Sessions are strictly tagged <code>data_origin = &quot;demo_persona&quot;</code> and excluded from Real Learner metrics.
+          <p className="text-[16px]" style={{ color: "var(--vb-ink-muted)" }}>
+            Four simulated student journeys evaluated live by our adaptive questioning model.
           </p>
         </div>
 
-        {/* Mode switcher + Run All / Reset */}
-        <div className="flex flex-col sm:items-end gap-3 shrink-0">
-          <div className="flex flex-wrap gap-1 p-1 rounded-xl border" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface-muted)" }} role="tablist" aria-label="Demo mode">
-            {(["guided", "explore", "whatif"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                role="tab"
-                aria-selected={mode === m}
-                onClick={() => setMode(m)}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap"
-                style={{
-                  backgroundColor: mode === m ? "var(--vb-cobalt-action)" : "transparent",
-                  color: mode === m ? "#FFFFFF" : "var(--vb-ink-muted)",
-                }}
-              >
-                {m === "guided"
-                  ? "Guided Demo (90s)"
-                  : m === "explore"
-                    ? "Explore Independently"
-                    : "What If Lab"}
-              </button>
-            ))}
-          </div>
-
-          {mode !== "whatif" && (
-            <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => void handleRunAll()} disabled={running} className="vb-btn-primary text-sm">
-              <Play className="w-4 h-4" aria-hidden="true" />
-              <span>{running ? "Running Engine…" : results.length > 0 ? "Replay Live Engine" : "Run All 4"}</span>
+        {/* Clean 3-mode segmented switcher */}
+        <div
+          className="inline-flex p-1.5 rounded-2xl shrink-0 self-start md:self-auto"
+          style={{ backgroundColor: "var(--vb-surface-muted)" }}
+          role="group"
+          aria-label="Diagnostic mode"
+        >
+          {(
+            [
+              ["guided", "Guided Demo"],
+              ["explore", "Explore"],
+              ["whatif", "What If Lab"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={mode === id}
+              onClick={() => setMode(id)}
+              className="px-4 py-2 rounded-xl text-sm font-heading font-semibold transition-all cursor-pointer whitespace-nowrap"
+              style={{
+                backgroundColor: mode === id ? "var(--vb-surface)" : "transparent",
+                color: mode === id ? "var(--vb-primary)" : "var(--vb-ink-muted)",
+                boxShadow: mode === id ? "0 2px 8px rgba(21,23,43,0.08)" : "none",
+              }}
+            >
+              {label}
             </button>
-            {mode === "guided" && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (results.length === 0) void handleRunAll();
-                  setAutoplay((a) => !a);
-                }}
-                className="vb-btn-secondary text-sm"
-              >
-                {autoplay ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                <span>{autoplay ? "Pause" : "Auto-Advance"}</span>
-              </button>
-            )}
-            <button type="button" onClick={handleReset} className="vb-btn-secondary text-sm">
-              <RotateCcw className="w-4 h-4" aria-hidden="true" />
-              <span>Reset</span>
-            </button>
-          </div>
-          )}
+          ))}
         </div>
-      </div>
-
-      {mode === "whatif" ? (
-        <WhatIfLab />
-      ) : (
-        <>
-
-      {/* 6-Step Guided Progress Bar */}
-      {mode === "guided" && (
-        <section className="vb-card p-4 space-y-3" aria-label="Guided demo step controls">
-          <ol className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-            {GUIDED_STEPS.map((st) => {
-              const active = guidedStep === st.num;
-              const done = guidedStep > st.num;
-              return (
-                <li key={st.num}>
-                  <button
-                    type="button"
-                    onClick={() => { setAutoplay(false); setGuidedStep(st.num); }}
-                    aria-current={active ? "step" : undefined}
-                    className="w-full text-left p-2.5 rounded-lg border text-xs cursor-pointer space-y-0.5 h-full"
-                    style={{
-                      borderColor: active ? "var(--vb-cobalt-action)" : "var(--vb-border)",
-                      backgroundColor: active ? "var(--vb-cobalt-soft)" : done ? "var(--vb-sage-soft)" : "var(--vb-surface-muted)",
-                    }}
-                  >
-                    <div className="font-mono-tech text-[10px] opacity-75">
-                      Step {st.num} · {st.time}
-                    </div>
-                    <div className="font-semibold leading-tight">{st.title}</div>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs">
-            <span style={{ color: "var(--vb-ink-muted)" }}>
-              <strong>{GUIDED_STEPS[guidedStep - 1].title}:</strong> {GUIDED_STEPS[guidedStep - 1].hint}
-            </span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={guidedStep <= 1}
-                onClick={() => { setAutoplay(false); setGuidedStep((s) => Math.max(1, s - 1)); }}
-                className="vb-btn-secondary text-xs min-h-8 py-1 px-2.5 disabled:opacity-40"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" /> Prev
-              </button>
-              <button
-                type="button"
-                disabled={guidedStep >= 6}
-                onClick={() => {
-                  setAutoplay(false);
-                  if (results.length === 0 && guidedStep === 1) void handleRunAll();
-                  setGuidedStep((s) => Math.min(6, s + 1));
-                }}
-                className="vb-btn-primary text-xs min-h-8 py-1 px-2.5 disabled:opacity-40"
-              >
-                Next <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAutoplay(false);
-                  if (results.length === 0) void handleRunAll();
-                  setGuidedStep(6);
-                }}
-                className="vb-btn-secondary text-xs min-h-8 py-1 px-2.5"
-              >
-                <SkipForward className="w-3.5 h-3.5" /> Skip to Summary
-              </button>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Shared Baseline Problem */}
-      <div className="vb-card p-5 vb-paper-margin space-y-1.5">
-        <div className="text-xs font-mono-tech" style={{ color: "var(--vb-ink-muted)" }}>
-          STEP 1 · Shared Baseline · OpenStax Ch. 5 · §5.3 · p. 201 · Mass = 5 kg · Applied = 30 N right · Friction = 10 N left · All 4 pick <strong>8 m/s²</strong> (correct: <strong>4 m/s²</strong>)
-        </div>
-        <p className="font-editorial text-lg">
-          “A 5 kg cart is pushed with a force of 30 N to the right. Friction acts with 10 N to the left. What is the cart’s acceleration?”
-        </p>
       </div>
 
       {error && (
-        <div role="alert" className="p-4 rounded-xl border text-sm" style={{ backgroundColor: "var(--vb-crimson-soft)", color: "var(--vb-crimson)", borderColor: "var(--vb-crimson)" }}>
+        <div className="rounded-2xl p-4 text-sm font-medium" style={{ backgroundColor: "var(--vb-crimson-soft)", color: "var(--vb-crimson)" }}>
           {error}
         </div>
       )}
 
-      {/* Pre-execution card grid (NO predetermined outcomes shown!) */}
-      {results.length === 0 && (
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {DEMO_PERSONAS.map((p) => (
-            <article key={p.learnerId} className="vb-card p-5 space-y-3 flex flex-col">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold">{p.displayName}</h2>
-                <span className="font-mono-tech text-xs px-2 py-0.5 rounded font-bold" style={{ backgroundColor: "var(--vb-crimson-soft)", color: "var(--vb-crimson)" }}>
-                  8 m/s²
-                </span>
-              </div>
-              <p className="text-xs font-medium" style={{ color: "var(--vb-ink-muted)" }}>{p.roleSummaryEn}</p>
-              <p className="font-telugu text-xs" lang="te" style={{ color: "var(--vb-ink-muted)" }}>{p.roleSummaryTe}</p>
-              <p className="text-xs italic p-2.5 rounded-lg" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
-                “{p.baselineReasoning}”
-              </p>
-              <div className="mt-auto pt-2 text-[11px] font-medium" style={{ color: "var(--vb-ink-muted)" }}>
-                Diagnosis pending live engine execution.
-              </div>
-              {mode === "explore" && (
-                <button
-                  type="button"
-                  disabled={running}
-                  onClick={() => void handleRunOne(p)}
-                  className="vb-btn-secondary text-xs w-full min-h-9 py-1.5"
-                >
-                  Run {p.displayName} Live
-                </button>
-              )}
-            </article>
-          ))}
-        </div>
-      )}
+      {/* WHAT IF LAB */}
+      {mode === "whatif" && <WhatIfLab />}
 
-      {/* Live Engine Results */}
-      {results.length > 0 && (
-        <>
-          <div className="grid md:grid-cols-2 gap-6">
-            {results.map((res, idx) => {
-              const barrier = res.session.primaryBarrier;
-              const meta = barrier ? BARRIER_META[barrier] : null;
-              const isAmbig = res.session.status === "needs_teacher_review";
-
-              return (
-                <article key={res.session.id} className="vb-card p-6 space-y-5 flex flex-col">
-                  <div className="flex items-start justify-between gap-3 border-b pb-4" style={{ borderColor: "var(--vb-border)" }}>
-                    <div>
-                      <h2 className="text-xl font-editorial font-semibold">{res.personaName}</h2>
-                      <p className="text-xs" style={{ color: "var(--vb-ink-muted)" }}>{res.roleSummaryEn}</p>
-                      <p className="font-telugu text-xs" lang="te" style={{ color: "var(--vb-ink-muted)" }}>{res.roleSummaryTe}</p>
-                    </div>
-                    {showOutcomes ? (
-                      isAmbig ? (
-                        <span className="vb-badge shrink-0" style={{ backgroundColor: "var(--vb-crimson-soft)", color: "var(--vb-crimson)" }}>
-                          <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
-                          Teacher Review
-                        </span>
-                      ) : meta ? (
-                        <span className="vb-badge shrink-0" style={{ backgroundColor: meta.bgTint, color: meta.color }}>
-                          <BarrierIcon barrier={meta.id} className="w-3.5 h-3.5" />
-                          {meta.shortLabel} · {formatPct(res.session.diagnosisConfidence)}
-                        </span>
-                      ) : null
-                    ) : (
-                      <span className="vb-badge shrink-0" style={{ backgroundColor: "var(--vb-cobalt-soft)", color: "var(--vb-cobalt-action)" }}>
-                        Investigating…
-                      </span>
-                    )}
-                  </div>
-
-                  {/* STEP 2: Controlled checks with changed vs constant highlighted */}
-                  {(mode === "explore" || guidedStep >= 2) && (
-                    <div className="space-y-2.5">
-                      <h3 className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--vb-ink-muted)" }}>
-                        Controlled Diagnostic Checks ({res.probesUsed.length})
-                      </h3>
-                      <ol className="space-y-2 text-xs">
-                        {res.probesUsed.map((pr, pIdx) => (
-                          <li key={pIdx} className="p-3 rounded-lg border space-y-1.5" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface-muted)" }}>
-                            <div className="flex items-start justify-between gap-2">
-                              <strong>{pIdx + 1}. {pr.label}</strong>
-                              <span
-                                className="vb-badge shrink-0"
-                                style={{
-                                  backgroundColor: pr.passed ? "var(--vb-sage-soft)" : "var(--vb-crimson-soft)",
-                                  color: pr.passed ? "var(--vb-sage)" : "var(--vb-crimson)",
-                                }}
-                              >
-                                {pr.passed ? "Pass" : "Fail"}
-                              </span>
-                            </div>
-                            <div className="px-2 py-1 rounded text-[11px] font-medium" style={{ backgroundColor: "var(--vb-terracotta-soft)", color: "var(--vb-terracotta)" }}>
-                              <strong>Changed:</strong> {pr.changed}
-                            </div>
-                            <div className="text-[11px]" style={{ color: "var(--vb-ink-muted)" }}>
-                              <strong>Constant:</strong> {pr.constant}
-                            </div>
-                            <div className="text-[11px]" style={{ color: "var(--vb-ink-muted)" }}>
-                              <strong>Why selected:</strong> {pr.whySelected}
-                            </div>
-                            <div className="text-[11px] italic">“{pr.response}”</div>
-                            <div className="text-[11px] font-medium" style={{ color: "var(--vb-cobalt-action)" }}>
-                              <strong>Evidence:</strong> {pr.evidenceNote}
-                            </div>
-                          </li>
-                        ))}
-                      </ol>
-                    </div>
-                  )}
-
-                  {/* STEP 3: Evidence accumulation & honest confidence note */}
-                  {(mode === "explore" || guidedStep >= 3) && (
-                    <div className="space-y-2">
-                      <BeliefStateBars
-                        belief={res.session.beliefState.current}
-                        diagnosisStatus={showOutcomes ? res.session.diagnosisStatus : "insufficient"}
-                        primaryBarrier={showOutcomes ? res.session.primaryBarrier : null}
-                        probesCompleted={res.session.beliefState.probesCompleted}
-                        compact
-                      />
-                      <p className="text-[11px]" style={{ color: "var(--vb-ink-muted)" }}>
-                        Bars show the backend’s heuristic belief shift after each controlled response — not proven diagnostic accuracy.
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Why this diagnosis + optional Technical View */}
-                  {showOutcomes && (
-                    <WhyThisDiagnosis session={res.session} attempts={res.attempts} />
-                  )}
-
-                  {/* STEP 5 & 6: Interventions + Fresh Reassessment */}
-                  {showInterventions && (
-                    <div className="mt-auto pt-3 border-t text-sm space-y-2.5" style={{ borderColor: "var(--vb-border)" }}>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        {isAmbig ? (
-                          <span className="text-xs font-medium" style={{ color: "var(--vb-crimson)" }}>
-                            Escalated to Teacher Review (mixed evidence guardrail triggered).
-                          </span>
-                        ) : meta ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: meta.color }}>
-                            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                            Intervention: {meta.interventionTitleEn}
-                          </span>
-                        ) : null}
-                        <Link
-                          href={isAmbig ? "/teacher" : meta?.id === "CONCEPT" ? "/playground" : "/learn/lesson_newton_2nd"}
-                          className="text-xs font-semibold inline-flex items-center gap-1"
-                          style={{ color: "var(--vb-cobalt-action)" }}
-                        >
-                          {isAmbig ? "Open Review Queue" : meta?.id === "CONCEPT" ? "Open Playground" : "Try Studio"} <ArrowRight className="w-3.5 h-3.5" />
-                        </Link>
-                      </div>
-
-                      {showReassessment && !isAmbig && res.reassessmentQuestion && !res.reassessmentDone && (
-                        <div className="space-y-2">
-                          <p className="text-[11px] p-2 rounded border" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface-muted)", color: "var(--vb-ink-muted)" }}>
-                            <strong>Fresh unhinted English item:</strong> {res.reassessmentQuestion.stemEn}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => void handleCompleteReassessment(idx)}
-                            className="vb-btn-secondary w-full text-xs min-h-9 py-1.5"
-                          >
-                            Simulate Independent Reassessment Solve
-                          </button>
-                        </div>
-                      )}
-
-                      {res.reassessmentDone && (
-                        <div
-                          className="p-2.5 rounded-lg text-xs font-semibold flex items-center justify-between"
+      {/* GUIDED DEMO */}
+      {mode === "guided" && (
+        <div className="space-y-7">
+          {/* Sleek 5-step progress indicator */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <ol className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs sm:text-sm font-heading font-semibold">
+                {STEPS.map((st) => {
+                  const active = step === st.num;
+                  const done = step > st.num;
+                  return (
+                    <li key={st.num}>
+                      <button
+                        type="button"
+                        onClick={() => setStep(st.num)}
+                        aria-current={active ? "step" : undefined}
+                        className="inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                        style={{
+                          color: active
+                            ? "var(--vb-primary)"
+                            : done
+                              ? "var(--vb-success)"
+                              : "var(--vb-ink-muted)",
+                        }}
+                      >
+                        <span
+                          className="w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center"
                           style={{
-                            backgroundColor: res.session.reassessmentCorrect ? "var(--vb-sage-soft)" : "var(--vb-crimson-soft)",
-                            color: res.session.reassessmentCorrect ? "var(--vb-sage)" : "var(--vb-crimson)",
+                            backgroundColor: active
+                              ? "var(--vb-primary)"
+                              : done
+                                ? "var(--vb-mint)"
+                                : "var(--vb-surface-muted)",
+                            color: active
+                              ? "#FFFFFF"
+                              : done
+                                ? "var(--vb-success)"
+                                : "var(--vb-ink-muted)",
                           }}
                         >
-                          <span>Simulated Before → After (Fresh English)</span>
-                          <span className="font-mono-tech">0/1 → {res.session.reassessmentCorrect ? "1/1 ✓" : "0/1"}</span>
-                        </div>
-                      )}
+                          {done ? "✓" : st.num}
+                        </span>
+                        <span>{st.title}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAutoplay((v) => !v)}
+                  className="vb-btn-secondary min-h-9 py-1.5 px-3 text-xs"
+                >
+                  {autoplay ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                  {autoplay ? "Pause" : "Auto-play"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setAutoplay(false); setResults([]); setStep(1); }}
+                  className="vb-btn-secondary min-h-9 py-1.5 px-3 text-xs"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Reset
+                </button>
+              </div>
+            </div>
+            <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+              <motion.div
+                className="h-full rounded-full"
+                animate={{ width: `${progressPct}%` }}
+                transition={{ duration: 0.3 }}
+                style={{ backgroundColor: "var(--vb-primary)" }}
+              />
+            </div>
+          </div>
+
+          {/* 4 Illustrated Selectable Student Profiles */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" role="group" aria-label="Choose a student journey">
+            {DEMO_PERSONAS.map((p) => {
+              const isSelected = selectedName === p.displayName;
+              const res = results.find((r) => r.personaName === p.displayName);
+              const first = p.displayName.split(" ")[0];
+              const badge = res
+                ? res.session.diagnosisStatus === "ambiguous"
+                  ? "Teacher review"
+                  : res.session.primaryBarrier
+                    ? BARRIER_META[res.session.primaryBarrier].shortLabel
+                    : "Checked"
+                : "Answered 8 m/s²";
+
+              return (
+                <button
+                  key={p.learnerId}
+                  type="button"
+                  onClick={() => { setSelectedName(p.displayName); setActiveProbeIdx(0); }}
+                  aria-pressed={isSelected}
+                  className="rounded-2xl p-3.5 sm:p-4 flex items-center gap-3 text-left transition-all cursor-pointer"
+                  style={{
+                    backgroundColor: "var(--vb-surface)",
+                    boxShadow: isSelected
+                      ? "0 0 0 2.5px var(--vb-primary), 0 12px 24px -12px rgba(91,76,240,0.28)"
+                      : "var(--vb-shadow-xs)",
+                  }}
+                >
+                  <StudentAvatar name={first} size={50} />
+                  <div className="min-w-0">
+                    <div className="font-heading font-bold text-sm truncate" style={{ color: "var(--vb-ink)" }}>
+                      {first}
                     </div>
-                  )}
-                </article>
+                    <div
+                      className="text-xs truncate mt-0.5 font-medium"
+                      style={{ color: res ? "var(--vb-primary)" : "var(--vb-ink-muted)" }}
+                    >
+                      {step >= 3 && res ? badge : "8 m/s²"}
+                    </div>
+                  </div>
+                </button>
               );
             })}
           </div>
 
-          {/* Comparison summary table */}
-          {showOutcomes && (
-            <section className="vb-card overflow-hidden">
-              <div className="p-4 border-b" style={{ borderColor: "var(--vb-border)" }}>
-                <h2 className="text-lg font-semibold">Live Comparison Summary (Simulated Walkthroughs)</h2>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left border-collapse">
-                  <caption className="visually-hidden">Summary comparing initial answer, evidence, barrier, intervention, and reassessment</caption>
-                  <thead>
-                    <tr className="border-b text-xs uppercase" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface-muted)", color: "var(--vb-ink-muted)" }}>
-                      <th scope="col" className="py-2.5 px-4">Student</th>
-                      <th scope="col" className="py-2.5 px-4">Initial Answer</th>
-                      <th scope="col" className="py-2.5 px-4">Evidence</th>
-                      <th scope="col" className="py-2.5 px-4">Likely Barrier</th>
-                      <th scope="col" className="py-2.5 px-4">Intervention</th>
-                      <th scope="col" className="py-2.5 px-4">Reassessment</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {results.map((r) => {
-                      const isAmbig = r.session.status === "needs_teacher_review";
-                      const meta = r.session.primaryBarrier ? BARRIER_META[r.session.primaryBarrier] : null;
+          {/* Focused Central Activity Stage — ONE main activity at a time */}
+          <div className="vb-card p-6 sm:p-9 space-y-6">
+            <AnimatePresence mode="wait">
+              {step === 1 && (
+                <motion.div
+                  key="step1"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.2 }}
+                  className="space-y-6"
+                >
+                  <div className="text-center max-w-2xl mx-auto space-y-3">
+                    <span className="vb-badge" style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-primary)" }}>
+                      Shared physics question
+                    </span>
+                    <h2 className="font-heading font-bold text-2xl sm:text-3xl leading-snug" style={{ color: "var(--vb-ink)" }}>
+                      “A 5 kg cart is pushed with 30 N to the right. Friction acts with 10 N to the left. What is the cart’s acceleration?”
+                    </h2>
+                    <p className="text-[16px]" style={{ color: "var(--vb-ink-muted)" }}>
+                      All four students answered <strong style={{ color: "var(--vb-crimson)" }}>8 m/s²</strong> (the correct answer is 4 m/s²).
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl p-5 flex flex-col sm:flex-row items-center gap-4 max-w-2xl mx-auto" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+                    <StudentAvatar name={activeKey} size={56} />
+                    <div className="text-center sm:text-left space-y-1">
+                      <p className="font-heading font-bold text-base" style={{ color: "var(--vb-ink)" }}>
+                        {activeKey}’s note
+                      </p>
+                      <p className="text-sm leading-relaxed" style={{ color: "var(--vb-ink-muted)" }}>
+                        “{activePersona.baselineReasoning}”
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap justify-center gap-3 pt-2">
+                    <button
+                      type="button"
+                      disabled={running}
+                      onClick={() => void handleRunAll()}
+                      className="vb-btn-primary text-[16px] px-7 min-h-[52px]"
+                    >
+                      <Play className="w-4 h-4" />
+                      {running ? "Investigating all 4…" : "Run investigation for all 4"}
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+
+              {step === 2 && (
+                <motion.div
+                  key="step2"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.2 }}
+                  className="space-y-6"
+                >
+                  {!activeResult ? (
+                    <div className="text-center py-8 space-y-4">
+                      <p className="text-[16px]" style={{ color: "var(--vb-ink-muted)" }}>
+                        Run the live investigation first to watch each check unfold step by step.
+                      </p>
+                      <button type="button" disabled={running} onClick={() => void handleRunAll()} className="vb-btn-primary">
+                        {running ? "Running…" : "Start investigation"}
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <StudentAvatar name={activeKey} size={46} />
+                          <div>
+                            <h2 className="font-heading font-bold text-xl" style={{ color: "var(--vb-ink)" }}>
+                              Checking what changed for {activeKey}
+                            </h2>
+                            <p className="text-xs" style={{ color: "var(--vb-ink-muted)" }}>
+                              Only one factor changes at a time. Numbers stay identical.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          {activeResult.probesUsed.map((pr, idx) => (
+                            <button
+                              key={pr.variantType}
+                              type="button"
+                              onClick={() => setActiveProbeIdx(idx)}
+                              aria-pressed={activeProbeIdx === idx}
+                              className="px-3 py-1.5 rounded-xl text-xs font-heading font-semibold cursor-pointer"
+                              style={{
+                                backgroundColor: activeProbeIdx === idx ? "var(--vb-primary)" : "var(--vb-surface-muted)",
+                                color: activeProbeIdx === idx ? "#FFFFFF" : "var(--vb-ink-muted)",
+                              }}
+                            >
+                              Check {idx + 1}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {activeResult.probesUsed[activeProbeIdx] && (() => {
+                        const pr = activeResult.probesUsed[activeProbeIdx];
+                        return (
+                          <div className="grid lg:grid-cols-12 gap-6 items-start">
+                            <div className="lg:col-span-7 space-y-4">
+                              <div className="rounded-2xl p-5 space-y-3" style={{ backgroundColor: "var(--vb-lavender)" }}>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="vb-badge bg-white text-[#5B4CF0]">
+                                    Changed: {pr.label}
+                                  </span>
+                                  <span
+                                    className="vb-badge"
+                                    style={{
+                                      backgroundColor: pr.passed ? "var(--vb-mint)" : "var(--vb-crimson-soft)",
+                                      color: pr.passed ? "var(--vb-success)" : "var(--vb-crimson)",
+                                    }}
+                                  >
+                                    {pr.passed ? "Solved ✓" : "Still stuck"}
+                                  </span>
+                                </div>
+                                <p className="text-[16px] font-medium leading-relaxed" style={{ color: "var(--vb-ink)" }}>
+                                  {pr.promptPreview ?? pr.changed}
+                                </p>
+                                <p className="text-xs font-medium" style={{ color: "var(--vb-ink-muted)" }}>
+                                  Stayed identical: {pr.constant}
+                                </p>
+                              </div>
+
+                              <div className="rounded-2xl p-4 text-sm" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+                                <strong>{activeKey}’s response:</strong> “{pr.response}”
+                              </div>
+                            </div>
+
+                            <div className="lg:col-span-5">
+                              <BeliefStateBars
+                                belief={activeResult.session.beliefState.current}
+                                diagnosisStatus={activeResult.session.diagnosisStatus}
+                                primaryBarrier={activeResult.session.primaryBarrier}
+                                probesCompleted={activeResult.probesUsed.length}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </>
+                  )}
+                </motion.div>
+              )}
+
+              {step === 3 && (
+                <motion.div
+                  key="step3"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.2 }}
+                  className="space-y-6"
+                >
+                  {!activeResult ? (
+                    <div className="text-center py-8 space-y-4">
+                      <p style={{ color: "var(--vb-ink-muted)" }}>Run the investigation to see what VidyaBridge discovered.</p>
+                      <button type="button" onClick={() => void handleRunAll()} className="vb-btn-primary">Run investigation</button>
+                    </div>
+                  ) : (
+                    <div className="grid lg:grid-cols-12 gap-7 items-start">
+                      <div className="lg:col-span-6 space-y-4">
+                        <div className="flex items-center gap-4">
+                          <StudentAvatar name={activeKey} size={74} ring />
+                          <div>
+                            <span
+                              className="vb-badge mb-1.5"
+                              style={{
+                                backgroundColor: activeResult.session.diagnosisStatus === "ambiguous" ? "var(--vb-peach)" : "var(--vb-mint)",
+                                color: activeResult.session.diagnosisStatus === "ambiguous" ? "var(--vb-amber)" : "var(--vb-success)",
+                              }}
+                            >
+                              {activeResult.session.diagnosisStatus === "ambiguous"
+                                ? "Needs teacher review"
+                                : activeResult.session.primaryBarrier
+                                  ? BARRIER_META[activeResult.session.primaryBarrier].shortLabel
+                                  : "Discovery"}
+                            </span>
+                            <h2 className="font-heading font-bold text-2xl" style={{ color: "var(--vb-ink)" }}>
+                              What we found for {activeKey}
+                            </h2>
+                          </div>
+                        </div>
+
+                        <p className="text-[18px] leading-relaxed font-medium" style={{ color: "var(--vb-ink)" }}>
+                          {PLAIN_OUTCOMES[activeKey] ?? activeResult.roleSummaryEn}
+                        </p>
+
+                        <WhyThisDiagnosis session={activeResult.session} attempts={activeResult.attempts} />
+                      </div>
+
+                      <div className="lg:col-span-6 rounded-2xl p-5" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+                        <BeliefStateBars
+                          belief={activeResult.session.beliefState.current}
+                          diagnosisStatus={activeResult.session.diagnosisStatus}
+                          primaryBarrier={activeResult.session.primaryBarrier}
+                          probesCompleted={activeResult.probesUsed.length}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </motion.div>
+              )}
+
+              {step === 4 && (
+                <motion.div
+                  key="step4"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.2 }}
+                  className="space-y-6"
+                >
+                  <div className="text-center max-w-xl mx-auto space-y-2">
+                    <h2 className="font-heading font-bold text-2xl sm:text-3xl" style={{ color: "var(--vb-ink)" }}>
+                      Four students. Four different bridges.
+                    </h2>
+                    <p className="text-sm" style={{ color: "var(--vb-ink-muted)" }}>
+                      Instead of repeating the same explanation, each learner gets help matched to what held them back.
+                    </p>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    {DEMO_PERSONAS.map((p) => {
+                      const first = p.displayName.split(" ")[0];
+                      const plan = INTERVENTIONS[first];
                       return (
-                        <tr key={r.session.id} className="border-b last:border-b-0" style={{ borderColor: "var(--vb-border)" }}>
-                          <th scope="row" className="py-3 px-4 font-semibold">{r.personaName}</th>
-                          <td className="py-3 px-4 font-mono-tech">8 m/s²</td>
-                          <td className="py-3 px-4 text-xs">
-                            {r.probesUsed.map((p) => `${p.label.split(" ")[0]}: ${p.passed ? "✓" : "✗"}`).join(" · ")}
-                          </td>
-                          <td className="py-3 px-4 text-xs font-semibold">
-                            {isAmbig ? "Mixed → Teacher Review" : meta ? `${meta.shortLabel} (${formatPct(r.session.diagnosisConfidence)})` : "—"}
-                          </td>
-                          <td className="py-3 px-4 text-xs">
-                            {isAmbig ? "Human Educator Review" : meta?.interventionTitleEn ?? "—"}
-                          </td>
-                          <td className="py-3 px-4 font-mono-tech text-xs">
-                            {r.reassessmentDone ? (r.session.reassessmentCorrect ? "1/1 ✓ (sim)" : "0/1 (sim)") : isAmbig ? "Pending review" : "Ready"}
-                          </td>
-                        </tr>
+                        <div key={p.learnerId} className="rounded-2xl p-5 space-y-3" style={{ backgroundColor: plan.bg }}>
+                          <div className="flex items-center gap-3">
+                            <StudentAvatar name={first} size={48} />
+                            <div>
+                              <h3 className="font-heading font-bold text-base" style={{ color: "#15172B" }}>{first}</h3>
+                              <p className="text-xs font-semibold" style={{ color: "#5B4CF0" }}>{plan.title}</p>
+                            </div>
+                          </div>
+                          <p className="text-sm leading-relaxed" style={{ color: "#2C3048" }}>{plan.desc}</p>
+                          <Link href={plan.href} className="inline-flex items-center gap-1 text-sm font-heading font-semibold text-[#5B4CF0]">
+                            {plan.cta} <ArrowRight className="w-4 h-4" />
+                          </Link>
+                        </div>
                       );
                     })}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
-        </>
+                  </div>
+                </motion.div>
+              )}
+
+              {step === 5 && (
+                <motion.div
+                  key="step5"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.2 }}
+                  className="space-y-6"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <h2 className="font-heading font-bold text-2xl" style={{ color: "var(--vb-ink)" }}>
+                        Fresh problem, zero hints.
+                      </h2>
+                      <p className="text-sm" style={{ color: "var(--vb-ink-muted)" }}>
+                        Can each student solve an equivalent question independently after support?
+                      </p>
+                    </div>
+                  </div>
+
+                  {results.length === 0 ? (
+                    <button type="button" onClick={() => void handleRunAll()} className="vb-btn-primary">
+                      Run all 4 scenarios first
+                    </button>
+                  ) : (
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      {results.map((r) => {
+                        const first = r.personaName.split(" ")[0];
+                        const isAmbig = r.session.diagnosisStatus === "ambiguous";
+                        return (
+                          <div key={r.personaName} className="rounded-2xl p-5 space-y-3" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="flex items-center gap-3">
+                                <StudentAvatar name={first} size={46} />
+                                <div>
+                                  <div className="font-heading font-bold text-base">{first}</div>
+                                  <div className="text-xs" style={{ color: "var(--vb-ink-muted)" }}>
+                                    {isAmbig ? "Escalated to teacher" : r.session.primaryBarrier ? BARRIER_META[r.session.primaryBarrier].shortLabel : "Checked"}
+                                  </div>
+                                </div>
+                              </div>
+                              {isAmbig ? (
+                                <ShieldAlert className="w-5 h-5" style={{ color: "var(--vb-amber)" }} />
+                              ) : r.reassessmentDone ? (
+                                <span className="vb-badge" style={{ backgroundColor: "var(--vb-mint)", color: "var(--vb-success)" }}>
+                                  <CheckCircle2 className="w-3.5 h-3.5" /> 0/1 → 1/1
+                                </span>
+                              ) : null}
+                            </div>
+
+                            {!isAmbig && r.reassessmentQuestion && !r.reassessmentDone && (
+                              <button
+                                type="button"
+                                onClick={() => void handleReassess(r.personaName)}
+                                className="vb-btn-secondary w-full text-sm"
+                              >
+                                Try fresh problem (simulated solve)
+                              </button>
+                            )}
+                            {isAmbig && (
+                              <p className="text-xs" style={{ color: "var(--vb-ink-muted)" }}>
+                                Sent to the teacher review queue so a human decides the next step.
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Step footer controls */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t" style={{ borderColor: "var(--vb-border)" }}>
+              <button
+                type="button"
+                disabled={step === 1}
+                onClick={() => setStep((s) => Math.max(1, s - 1))}
+                className="vb-btn-secondary"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Back
+              </button>
+              <button
+                type="button"
+                disabled={step === 5}
+                onClick={() => setStep((s) => Math.min(5, s + 1))}
+                className="vb-btn-primary"
+              >
+                {step === 4 ? "Try Reassessment" : "Next"}
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
       )}
-        </>
+
+      {/* EXPLORE INDEPENDENTLY */}
+      {mode === "explore" && (
+        <div className="space-y-6">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {DEMO_PERSONAS.map((p) => {
+              const first = p.displayName.split(" ")[0];
+              const res = results.find((r) => r.personaName === p.displayName);
+              return (
+                <div key={p.learnerId} className="vb-card p-5 space-y-4 flex flex-col justify-between">
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-3">
+                      <StudentAvatar name={first} size={52} />
+                      <div>
+                        <h2 className="font-heading font-bold text-base">{first}</h2>
+                        <p className="text-xs" style={{ color: "var(--vb-ink-muted)" }}>Answered 8 m/s²</p>
+                      </div>
+                    </div>
+                    <p className="text-xs leading-relaxed" style={{ color: "var(--vb-ink-muted)" }}>
+                      {p.roleSummaryEn}
+                    </p>
+                  </div>
+
+                  {res ? (
+                    <div className="space-y-2.5 pt-2 border-t" style={{ borderColor: "var(--vb-border)" }}>
+                      <div className="flex items-center gap-1.5 text-xs font-heading font-bold" style={{ color: "var(--vb-primary)" }}>
+                        {res.session.primaryBarrier && <BarrierIcon barrier={res.session.primaryBarrier} className="w-3.5 h-3.5" />}
+                        <span>
+                          {res.session.diagnosisStatus === "ambiguous"
+                            ? "Mixed signals"
+                            : `${BARRIER_META[res.session.primaryBarrier!].shortLabel} (${formatPct(res.session.beliefState.current[res.session.primaryBarrier!])})`}
+                        </span>
+                      </div>
+                      <WhyThisDiagnosis session={res.session} attempts={res.attempts} />
+                    </div>
+                  ) : (
+                    <button type="button" disabled={running} onClick={() => void handleRunOne(p)} className="vb-btn-primary text-sm w-full">
+                      Investigate {first}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
     </main>
   );
 }
 
-export default function CompareShowcasePage() {
+export default function ComparePage() {
   return (
-    <Suspense fallback={<main className="max-w-7xl mx-auto p-8 text-sm">Loading Live Diagnostic Demo…</main>}>
+    <Suspense
+      fallback={
+        <main className="max-w-6xl mx-auto px-4 py-12 text-sm" style={{ color: "var(--vb-ink-muted)" }}>
+          Loading diagnostic walkthrough…
+        </main>
+      }
+    >
       <CompareDemoInner />
     </Suspense>
   );

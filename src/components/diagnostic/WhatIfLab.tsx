@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, CheckCircle2, RotateCcw, ShieldAlert, Sliders } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, RotateCcw, ShieldAlert } from "lucide-react";
 import {
   applyBaselineAttempt,
   applyProbeOutcome,
@@ -240,30 +240,26 @@ export function WhatIfLab() {
 
   return (
     <section className="space-y-6" aria-labelledby="whatif-heading">
-      <div className="vb-card p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-1 max-w-[66ch]">
-          <span
-            className="vb-badge border"
-            style={{ backgroundColor: "var(--vb-cobalt-soft)", color: "var(--vb-cobalt-action)", borderColor: "var(--vb-cobalt-action)" }}
-          >
-            <Sliders className="w-3.5 h-3.5" aria-hidden="true" />
-            Real Diagnostic Engine Sandbox · Zero Hardcoded Outcomes
-          </span>
-          <h2 id="whatif-heading" className="font-editorial text-2xl sm:text-3xl font-medium">
+      <div className="vb-card p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1.5 max-w-2xl">
+          <p className="text-xs font-heading font-semibold" style={{ color: "var(--vb-primary)" }}>
+            Interactive Sandbox
+          </p>
+          <h2 id="whatif-heading" className="font-heading font-bold text-2xl sm:text-3xl" style={{ color: "var(--vb-ink)" }}>
             What If Lab
           </h2>
-          <p className="text-xs sm:text-sm" style={{ color: "var(--vb-ink-muted)" }}>
-            Flip any student response below (pass, fail, or skip) and watch the actual Bayesian engine recalculate posteriors, uncertainty, next probe choice (EIG), and recommended intervention in real time. Sandbox runs stay local and never pollute Real Learner or Teacher metrics.
+          <p className="text-sm" style={{ color: "var(--vb-ink-muted)" }}>
+            Flip any student response below and watch how the evidence, uncertainty, recommended check, and support plan adapt immediately. Sandbox experiments stay local.
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => applyPreset("blank")}
-          className="vb-btn-secondary text-xs shrink-0 self-start lg:self-center"
+          className="vb-btn-secondary text-sm shrink-0 self-start lg:self-center"
         >
-          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-          Reset to Blank Slate
+          <RotateCcw className="w-4 h-4" aria-hidden="true" />
+          Reset
         </button>
       </div>
 
@@ -354,7 +350,7 @@ export function WhatIfLab() {
                 step={1}
                 value={confidence}
                 onChange={(e) => { setActivePreset("custom"); setConfidence(Number(e.target.value) as 1 | 2 | 3 | 4 | 5); }}
-                className="w-40"
+                className="vb-slider w-44"
               />
             </div>
           </div>
@@ -426,13 +422,13 @@ export function WhatIfLab() {
                               style={{
                                 backgroundColor: active
                                   ? c === "pass"
-                                    ? "#087F68"
+                                    ? "#087F5B"
                                     : c === "fail"
-                                      ? "#B42318"
-                                      : "#15233B"
+                                      ? "#C2273D"
+                                      : "#15172B"
                                   : "var(--vb-surface)",
                                 color: active ? "#FFFFFF" : "var(--vb-ink)",
-                                borderColor: active ? "transparent" : "var(--vb-border-strong)",
+                                borderColor: active ? "transparent" : "var(--vb-border)",
                               }}
                             >
                               {lbl}
@@ -448,8 +444,8 @@ export function WhatIfLab() {
           </div>
         </div>
 
-        {/* RIGHT: Live Recalculated Engine Output */}
-        <div className="lg:col-span-6 space-y-4 lg:sticky lg:top-20">
+        {/* RIGHT: Live Recalculated Output */}
+        <div className="lg:col-span-6 space-y-4 lg:sticky lg:top-24">
           <div className="vb-card p-5 sm:p-6 space-y-5">
             {/* Diagnosis Outcome Card */}
             <div
@@ -467,7 +463,7 @@ export function WhatIfLab() {
                   : isInsufficient
                     ? "var(--vb-cobalt-action)"
                     : topMeta?.color ?? "var(--vb-border)",
-                color: "#15233B",
+                color: "#15172B",
               }}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
@@ -475,7 +471,7 @@ export function WhatIfLab() {
                   {isAmbig ? (
                     <ShieldAlert className="w-4 h-4 text-red-700" aria-hidden="true" />
                   ) : isInsufficient ? (
-                    <AlertTriangle className="w-4 h-4" style={{ color: "#2453A6" }} aria-hidden="true" />
+                    <AlertTriangle className="w-4 h-4" style={{ color: "#5B4CF0" }} aria-hidden="true" />
                   ) : topMeta ? (
                     <BarrierIcon barrier={topMeta.id} className="w-4 h-4" />
                   ) : null}
@@ -494,7 +490,7 @@ export function WhatIfLab() {
                 </span>
               </div>
 
-              <div className="font-editorial text-2xl font-medium">
+              <div className="font-heading font-bold text-2xl">
                 {isAmbig
                   ? "Mixed signals — do not force a single label"
                   : isInsufficient

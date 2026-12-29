@@ -56,28 +56,27 @@ export default function OnboardingPage() {
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8 w-full">
       <div className="space-y-2">
-        <h1 id="main-heading" tabIndex={-1} className="font-editorial text-3xl sm:text-4xl">
-          Learner Setup &amp; Profile Switcher
+        <p className="text-sm font-heading font-semibold" style={{ color: "var(--vb-primary)" }}>
+          Profile &amp; Preferences
+        </p>
+        <h1 id="main-heading" tabIndex={-1} className="font-heading font-extrabold text-[2rem] sm:text-[2.5rem] leading-tight">
+          Set up your learning profile
         </h1>
-        <p className="text-sm sm:text-base" style={{ color: "var(--vb-ink-muted)" }}>
-          No login wall for judging. Create a real learner profile to track your own attempts separately from Demo Walkthrough personas, or jump straight into a lesson.
+        <p className="text-[16px]" style={{ color: "var(--vb-ink-muted)" }}>
+          Create your own profile to save lessons and Learning DNA separately from demo walkthroughs, or switch anytime.
         </p>
       </div>
 
-      {/* System Connection Honesty Card */}
+      {/* Subtle status card */}
       {systemStatus && (
-        <div className="vb-card-muted p-4 text-xs flex flex-wrap gap-x-6 gap-y-2 items-center">
+        <div className="rounded-2xl px-4 py-3 text-xs flex flex-wrap gap-x-6 gap-y-2 items-center" style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-ink)" }}>
           <span>
-            <strong>AI Engine:</strong>{" "}
-            {systemStatus.geminiConfigured
-              ? `Gemini Live (${systemStatus.geminiModel})`
-              : "Curated Verified Mode (add GEMINI_API_KEY in .env.local for live generation)"}
+            <strong>Tutoring:</strong>{" "}
+            {systemStatus.geminiConfigured ? "Live bilingual AI connected" : "Verified offline-ready mode"}
           </span>
           <span>
-            <strong>Database:</strong>{" "}
-            {systemStatus.storageMode === "supabase"
-              ? "Supabase Postgres + pgvector"
-              : "Local persistent store (.data/vidyabridge-store.json)"}
+            <strong>Storage:</strong>{" "}
+            {systemStatus.storageMode === "supabase" ? "Cloud database synced" : "Local browser storage"}
           </span>
         </div>
       )}

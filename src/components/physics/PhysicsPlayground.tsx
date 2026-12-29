@@ -1,12 +1,79 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { Eye, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { useSpeech } from "@/lib/speech/useSpeech";
 import { FreeBodyDiagram } from "@/components/physics/FreeBodyDiagram";
+import { MathFormula } from "@/components/physics/MathFormula";
 
 type VehicleKind = "auto" | "cart";
+
+function StreetVehicleSvg({
+  vehicle,
+  isHeavy,
+}: {
+  vehicle: VehicleKind;
+  isHeavy?: boolean;
+}) {
+  if (vehicle === "auto") {
+    // Detailed classic Indian autorickshaw (green & yellow)
+    return (
+      <svg width="96" height="62" viewBox="0 0 96 62" aria-hidden="true">
+        {/* Canopy roof */}
+        <path d="M16 26 Q22 6 48 6 L72 6 Q78 6 79 14 L79 26 Z" fill="#1E293B" />
+        {/* Lower yellow band */}
+        <path d="M14 26 L79 26 L86 38 L86 48 L12 48 Z" fill="#FACC15" />
+        {/* Classic emerald green lower body */}
+        <path d="M12 36 L86 36 L86 48 L12 48 Z" fill="#087F5B" />
+        {/* Windshield */}
+        <path d="M58 12 L73 12 L77 26 L58 26 Z" fill="#E0F2FE" stroke="#15172B" strokeWidth="1.5" />
+        {/* Side passenger cutout */}
+        <rect x="24" y="13" width="28" height="13" rx="3" fill="#EFEDFF" opacity="0.88" />
+        {/* Heavy cargo boxes if loaded */}
+        {isHeavy && (
+          <g>
+            <rect x="24" y="18" width="13" height="10" rx="2" fill="#8B5CF6" stroke="#15172B" strokeWidth="1.2" />
+            <rect x="38" y="15" width="12" height="13" rx="2" fill="#5B4CF0" stroke="#15172B" strokeWidth="1.2" />
+          </g>
+        )}
+        {/* Headlight */}
+        <circle cx="86" cy="39" r="3" fill="#FEF08A" stroke="#15172B" strokeWidth="1" />
+        {/* Wheels */}
+        <circle cx="24" cy="50" r="8" fill="#15172B" />
+        <circle cx="24" cy="50" r="3.5" fill="#CBD5E1" />
+        <circle cx="72" cy="50" r="8" fill="#15172B" />
+        <circle cx="72" cy="50" r="3.5" fill="#CBD5E1" />
+      </svg>
+    );
+  }
+
+  // Detailed loaded shopping cart
+  return (
+    <svg width="90" height="62" viewBox="0 0 90 62" aria-hidden="true">
+      {/* Handle */}
+      <path d="M12 14 L22 14 L28 42 L74 42" fill="none" stroke="#15172B" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+      {/* Basket */}
+      <path d="M24 18 L80 18 L73 42 L28 42 Z" fill="#5B4CF0" fillOpacity="0.16" stroke="#5B4CF0" strokeWidth="3" strokeLinejoin="round" />
+      <line x1="36" y1="18" x2="38" y2="42" stroke="#5B4CF0" strokeWidth="1.6" />
+      <line x1="50" y1="18" x2="50" y2="42" stroke="#5B4CF0" strokeWidth="1.6" />
+      <line x1="64" y1="18" x2="62" y2="42" stroke="#5B4CF0" strokeWidth="1.6" />
+      <line x1="26" y1="30" x2="77" y2="30" stroke="#5B4CF0" strokeWidth="1.6" />
+      {isHeavy ? (
+        <g>
+          <rect x="30" y="10" width="22" height="16" rx="3" fill="#8B5CF6" stroke="#15172B" strokeWidth="1.2" />
+          <rect x="53" y="13" width="20" height="13" rx="3" fill="#087F5B" stroke="#15172B" strokeWidth="1.2" />
+        </g>
+      ) : (
+        <rect x="38" y="24" width="20" height="16" rx="3" fill="#5B4CF0" opacity="0.85" />
+      )}
+      <circle cx="34" cy="50" r="7" fill="#15172B" />
+      <circle cx="34" cy="50" r="2.8" fill="#CBD5E1" />
+      <circle cx="67" cy="50" r="7" fill="#15172B" />
+      <circle cx="67" cy="50" r="2.8" fill="#CBD5E1" />
+    </svg>
+  );
+}
 
 export function PhysicsPlayground({
   compact = false,
@@ -31,14 +98,14 @@ export function PhysicsPlayground({
   const [lang, setLang] = useState<"en" | "te" | "bilingual">("bilingual");
   const [compareMass, setCompareMass] = useState(true);
 
-  // Prediction step before running simulation
+  // Prediction gate — HIDE calculated acceleration until predicted or revealed!
   const [prediction, setPrediction] = useState<string>("");
   const [predictionResult, setPredictionResult] = useState<string | null>(null);
+  const [answerRevealed, setAnswerRevealed] = useState(false);
 
-  // Physically consistent motion state
   const [running, setRunning] = useState(false);
   const [simTime, setSimTime] = useState(0);
-  const [posMain, setPosMain] = useState(0); // meters scaled to track 0..100
+  const [posMain, setPosMain] = useState(0);
   const [posHeavy, setPosHeavy] = useState(0);
   const [audioNote, setAudioNote] = useState<string | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -53,6 +120,17 @@ export function PhysicsPlayground({
   const heavyMass = mass * 2;
   const accelHeavy = magNet / heavyMass;
 
+  // Reset reveal state when user edits physics parameters (keeps challenge fresh!)
+  const updateParams = (fn: () => void) => {
+    fn();
+    setRunning(false);
+    setSimTime(0);
+    setPosMain(0);
+    setPosHeavy(0);
+    setPredictionResult(null);
+    setAnswerRevealed(false);
+  };
+
   useEffect(() => {
     if (!running) {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
@@ -66,7 +144,6 @@ export function PhysicsPlayground({
 
       setSimTime((prevT) => {
         const nextT = prevT + dt;
-        // x = 0.5 * a * t^2 (clamped cleanly within track bounds)
         const dMain = Math.min(100, 0.5 * accelMain * nextT * nextT * 4.5);
         const dHeavy = Math.min(100, 0.5 * accelHeavy * nextT * nextT * 4.5);
         setPosMain(dMain);
@@ -90,16 +167,18 @@ export function PhysicsPlayground({
     setPosMain(0);
     setPosHeavy(0);
     setPredictionResult(null);
+    setAnswerRevealed(false);
   };
 
   const handleCheckPrediction = () => {
     const val = Number(prediction);
     if (Number.isNaN(val) || prediction.trim() === "") return;
+    setAnswerRevealed(true);
     const diff = Math.abs(val - accelMain);
     if (diff <= 0.15) {
-      setPredictionResult(`Spot on! Exact acceleration is ${accelMain.toFixed(2)} m/s² (${magNet} N ÷ ${mass} kg).`);
+      setPredictionResult(`Spot on! Acceleration is ${accelMain.toFixed(2)} m/s² (${magNet} N ÷ ${mass} kg).`);
     } else {
-      setPredictionResult(`Actual acceleration is ${accelMain.toFixed(2)} m/s² = (${appliedForce} − ${opposingForce}) ÷ ${mass}. Run the motion below to see why.`);
+      setPredictionResult(`Close — actual acceleration is ${accelMain.toFixed(2)} m/s² = (${appliedForce} − ${opposingForce}) ÷ ${mass}. Run the vehicle to see it move!`);
     }
   };
 
@@ -110,70 +189,78 @@ export function PhysicsPlayground({
     }
     if (lang === "te") {
       const res = speech.speak(
-        `ఫలిత బలం ${magNet} న్యూటన్లు. ద్రవ్యరాశి ${mass} కిలోగ్రాములు. త్వరణం ${accelMain.toFixed(2)} మీటర్లు ప్రతి సెకను స్క్వేర్.`,
+        `ఫలిత బలం ${magNet} న్యూటన్లు. ద్రవ్యరాశి ${mass} కిలోగ్రాములు.`,
         "te-IN"
       );
       setAudioNote(res.note ?? null);
     } else {
       const res = speech.speak(
-        `With applied force ${appliedForce} newtons and opposing friction ${opposingForce} newtons, net force is ${magNet} newtons. Dividing by mass ${mass} kilograms gives acceleration ${accelMain.toFixed(2)} meters per second squared.`,
+        `With applied force ${appliedForce} newtons and opposing friction ${opposingForce} newtons, net force is ${magNet} newtons on a ${mass} kilogram ${vehicle === "auto" ? "autorickshaw" : "shopping cart"}.`,
         "en-IN"
       );
       setAudioNote(res.note ?? null);
     }
   };
 
-  const oppDir = pushDir === "right" ? "left" : "right";
+  const oppDir: "right" | "left" = pushDir === "right" ? "left" : "right";
   const objLabel = vehicle === "auto" ? "Autorickshaw" : "Shopping Cart";
   const objLabelTe = vehicle === "auto" ? "ఆటోరిక్షా" : "షాపింగ్ బండి";
 
-  const renderTrackVehicle = (posPct: number, mLabel: number, color: string, isHeavy = false) => {
-    const leftPct = pushDir === "right" ? 4 + posPct * 0.72 : 76 - posPct * 0.72;
+  const renderLane = (posPct: number, mLabel: number, isHeavy = false) => {
+    const leftPct = pushDir === "right" ? 5 + posPct * 0.68 : 73 - posPct * 0.68;
+    const laneAccel = magNet / mLabel;
     return (
-      <div className="space-y-1">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
-          <span>
-            {isHeavy ? `Loaded ${objLabel} (${mLabel} kg)` : `${objLabel} (${mLabel} kg)`}
-          </span>
-          <span className="font-mono-tech tabular-nums" style={{ color }}>
-            a = {magNet} / {mLabel} = {(magNet / mLabel).toFixed(2)} m/s²
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-heading font-semibold px-1" style={{ color: "#15172B" }}>
+          <span>{isHeavy ? `Loaded ${objLabel} (${mLabel} kg)` : `${objLabel} (${mLabel} kg)`}</span>
+          <span className="font-mono-tech tabular-nums" style={{ color: answerRevealed ? (isHeavy ? "#5B4CF0" : "#087F5B") : "#596078" }}>
+            {answerRevealed ? `a = ${laneAccel.toFixed(2)} m/s²` : "a = ? (predict first)"}
           </span>
         </div>
-        <div
-          className="relative h-16 rounded-xl border overflow-hidden"
-          style={{ borderColor: "var(--vb-border-strong)", backgroundColor: "var(--vb-surface)" }}
-          aria-label={`${objLabel} ${mLabel} kg track at position ${Math.round(posPct)} percent`}
-        >
-          <div className="absolute bottom-2 inset-x-0 border-t-2 border-dashed" style={{ borderColor: "var(--vb-border-strong)" }} />
+
+        {/* Asphalt street lane */}
+        <div className="relative h-28 rounded-2xl overflow-hidden" style={{ backgroundColor: "#334155" }}>
+          {/* Sidewalk strip */}
+          <div className="absolute top-0 inset-x-0 h-5" style={{ backgroundColor: "#CBD5E1" }} />
+          {/* Dashed road markings */}
+          <div className="absolute bottom-8 inset-x-4 border-t-2 border-dashed border-white/60" />
+          {/* Distance markers */}
+          <div className="absolute bottom-1 inset-x-4 flex justify-between text-[10px] font-mono-tech text-white/75">
+            {["0 m", "5 m", "10 m", "15 m", "20 m"].map((d) => (
+              <span key={d}>{d}</span>
+            ))}
+          </div>
+
+          {/* Vehicle + Force Arrows */}
           <div
-            className="absolute bottom-3 transition-none flex flex-col items-center"
-            style={{ left: `${leftPct}%`, width: "68px" }}
+            className="absolute bottom-4 flex items-center gap-1 transition-none"
+            style={{ left: `${leftPct}%`, transform: pushDir === "left" ? "scaleX(-1)" : undefined }}
           >
-            {/* Force arrows */}
-            <div className="text-[10px] font-mono-tech font-bold leading-none mb-0.5 whitespace-nowrap" style={{ color }}>
-              {pushDir === "right" ? `${appliedForce}N→` : `←${appliedForce}N`}
+            {/* Opposing friction arrow */}
+            <div className="flex flex-col items-center shrink-0">
+              <span
+                className="text-[10px] font-mono-tech font-bold px-1.5 py-0.5 rounded bg-white/95 text-[#C2273D] mb-0.5 whitespace-nowrap"
+                style={{ transform: pushDir === "left" ? "scaleX(-1)" : undefined }}
+              >
+                {opposingForce} N
+              </span>
+              <div className="w-8 h-1.5 rounded-full bg-[#F43F5E]" />
             </div>
-            {/* Simple crisp SVG vehicle */}
-            <svg width="58" height="30" viewBox="0 0 58 30" aria-hidden="true">
-              {vehicle === "auto" ? (
-                <g>
-                  <path d="M6 22 L10 8 Q14 4 28 4 L44 4 L52 14 L52 22 Z" fill={color} opacity="0.9" />
-                  <rect x="28" y="7" width="14" height="7" rx="1.5" fill="#FFFFFF" opacity="0.85" />
-                  <circle cx="15" cy="24" r="4.5" fill="#15233B" />
-                  <circle cx="44" cy="24" r="4.5" fill="#15233B" />
-                </g>
-              ) : (
-                <g>
-                  <rect x="8" y="6" width="40" height="16" rx="4" fill={color} opacity="0.9" />
-                  <line x1="6" y1="6" x2="2" y2="2" stroke="#15233B" strokeWidth="2.5" />
-                  <circle cx="16" cy="24" r="4.5" fill="#15233B" />
-                  <circle cx="40" cy="24" r="4.5" fill="#15233B" />
-                </g>
-              )}
-              {isHeavy && (
-                <rect x="14" y="9" width="14" height="8" rx="1" fill="#FEF3C7" stroke="#15233B" strokeWidth="1" />
-              )}
-            </svg>
+
+            <div style={{ transform: pushDir === "left" ? "scaleX(1)" : undefined }}>
+              <StreetVehicleSvg vehicle={vehicle} isHeavy={isHeavy} />
+            </div>
+
+            {/* Applied push arrow */}
+            <div className="flex flex-col items-center shrink-0">
+              <span
+                className="text-[10px] font-mono-tech font-bold px-1.5 py-0.5 rounded bg-white/95 text-[#087F5B] mb-0.5 whitespace-nowrap"
+                style={{ transform: pushDir === "left" ? "scaleX(-1)" : undefined }}
+              >
+                {appliedForce} N
+              </span>
+              <div className="w-10 h-1.5 rounded-full bg-[#34D399]" />
+            </div>
           </div>
         </div>
       </div>
@@ -181,237 +268,322 @@ export function PhysicsPlayground({
   };
 
   return (
-    <div className={compact ? "vb-card-muted p-4 space-y-4" : "vb-card p-6 sm:p-8 space-y-6"}>
-      {/* Controls bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Select vehicle example">
-          <button
-            type="button"
-            aria-pressed={vehicle === "auto"}
-            onClick={() => { setVehicle("auto"); handleReset(); }}
-            className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer"
-            style={{
-              backgroundColor: vehicle === "auto" ? "var(--vb-terracotta-soft)" : "var(--vb-surface)",
-              borderColor: vehicle === "auto" ? "var(--vb-terracotta)" : "var(--vb-border)",
-              color: vehicle === "auto" ? "var(--vb-terracotta)" : "var(--vb-ink)",
-            }}
-          >
-            Autorickshaw (ఆటోరిక్షా)
-          </button>
-          <button
-            type="button"
-            aria-pressed={vehicle === "cart"}
-            onClick={() => { setVehicle("cart"); handleReset(); }}
-            className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer"
-            style={{
-              backgroundColor: vehicle === "cart" ? "var(--vb-terracotta-soft)" : "var(--vb-surface)",
-              borderColor: vehicle === "cart" ? "var(--vb-terracotta)" : "var(--vb-border)",
-              color: vehicle === "cart" ? "var(--vb-terracotta)" : "var(--vb-ink)",
-            }}
-          >
-            Shopping Cart (బండి)
-          </button>
+    <div className={`grid gap-6 items-start ${compact ? "grid-cols-1" : "lg:grid-cols-12"}`}>
+      {/* MAIN ILLUSTRATED STREET SIMULATION CANVAS */}
+      <div className={`${compact ? "" : "lg:col-span-8"} space-y-5`}>
+        <div
+          className="rounded-[28px] overflow-hidden p-5 sm:p-6 space-y-5"
+          style={{
+            background: "linear-gradient(180deg, #E8EEFF 0%, #F8F9FE 48%, #EEF2F6 100%)",
+            boxShadow: "var(--vb-shadow)",
+          }}
+        >
+          {/* Indian street skyline & trees backdrop */}
+          <div className="relative h-24 rounded-2xl overflow-hidden bg-gradient-to-b from-[#DCE6FF] to-[#EEF2FF]">
+            <svg viewBox="0 0 800 120" className="w-full h-full" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+              {/* Warm morning sun */}
+              <circle cx="710" cy="34" r="18" fill="#FDE68A" />
+              {/* Subtle stylized Indian buildings */}
+              <rect x="30" y="54" width="68" height="66" rx="4" fill="#C7D2FE" />
+              <rect x="44" y="66" width="12" height="12" rx="2" fill="#FFFFFF" opacity="0.8" />
+              <rect x="68" y="66" width="12" height="12" rx="2" fill="#FFFFFF" opacity="0.8" />
+              <rect x="110" y="42" width="54" height="78" rx="4" fill="#DDD6FE" />
+              <rect x="122" y="56" width="10" height="10" rx="2" fill="#FFFFFF" opacity="0.8" />
+              <rect x="142" y="56" width="10" height="10" rx="2" fill="#FFFFFF" opacity="0.8" />
+              <rect x="250" y="60" width="84" height="60" rx="4" fill="#CBD5E1" opacity="0.65" />
+              <rect x="460" y="48" width="62" height="72" rx="4" fill="#C7D2FE" opacity="0.85" />
+              <rect x="536" y="64" width="90" height="56" rx="4" fill="#DDD6FE" opacity="0.7" />
+              {/* Trees */}
+              <rect x="200" y="88" width="8" height="32" fill="#64748B" />
+              <circle cx="204" cy="76" r="22" fill="#34D399" />
+              <rect x="380" y="92" width="8" height="28" fill="#64748B" />
+              <circle cx="384" cy="80" r="18" fill="#10B981" opacity="0.85" />
+              <rect x="655" y="86" width="9" height="34" fill="#64748B" />
+              <circle cx="659" cy="72" r="24" fill="#34D399" />
+            </svg>
+            <div className="absolute top-3 left-4 flex items-center gap-2">
+              <span className="vb-badge bg-white/90 text-[#15172B] shadow-sm">
+                t = {simTime.toFixed(1)} s
+              </span>
+              <span className="vb-badge bg-white/90 text-[#5B4CF0] shadow-sm">
+                {objLabel} ({objLabelTe})
+              </span>
+            </div>
+          </div>
+
+          {/* Street tracks */}
+          <div className="space-y-4">
+            {renderLane(posMain, mass, false)}
+            {compareMass && renderLane(posHeavy, heavyMass, true)}
+          </div>
+
+          {/* Playback bar */}
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                if (posMain >= 100) handleReset();
+                setRunning((r) => !r);
+              }}
+              className="vb-btn-primary px-6"
+            >
+              {running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+              {running ? "Pause" : "Run Simulation"}
+            </button>
+            <button type="button" onClick={handleReset} className="vb-btn-secondary">
+              <RotateCcw className="w-4 h-4" />
+              Reset
+            </button>
+            <button type="button" onClick={handleSpeak} className="vb-btn-secondary ml-auto">
+              {speech.speaking ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              Audio
+            </button>
+          </div>
+          {audioNote && <p className="text-xs" style={{ color: "#596078" }}>{audioNote}</p>}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <div className="flex gap-1" role="group" aria-label="Explanation language">
-            {(["en", "bilingual", "te"] as const).map((code) => (
+        {/* Bilingual explanation + Free-body diagram */}
+        <div className="grid sm:grid-cols-12 gap-4 items-stretch">
+          <div className="sm:col-span-6 vb-card p-5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-heading font-bold text-sm" style={{ color: "var(--vb-ink)" }}>
+                Dynamic Equation
+              </h2>
+              <div className="flex gap-1">
+                {(["en", "bilingual", "te"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setLang(m)}
+                    aria-pressed={lang === m}
+                    className="px-2 py-1 rounded-lg text-[11px] font-heading font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: lang === m ? "var(--vb-primary)" : "var(--vb-surface-muted)",
+                      color: lang === m ? "#FFFFFF" : "var(--vb-ink-muted)",
+                    }}
+                  >
+                    {m === "en" ? "EN" : m === "te" ? "తెలుగు" : "EN+తె"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="py-1">
+              <MathFormula tex={`F_{\\text{net}} = ${appliedForce} - ${opposingForce} = ${magNet}\\,\\text{N}`} />
+            </div>
+            {answerRevealed ? (
+              <div className="py-1 text-[#087F5B]">
+                <MathFormula tex={`a = \\frac{${magNet}}{${mass}} = ${accelMain.toFixed(2)}\\,\\text{m/s}^2`} />
+              </div>
+            ) : (
+              <p className="text-sm font-medium py-2 px-3 rounded-xl" style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-primary)" }}>
+                Predict acceleration in the panel before revealing <em>a</em>.
+              </p>
+            )}
+
+            {(lang === "te" || lang === "bilingual") && (
+              <p className="font-telugu text-xs" lang="te" style={{ color: "var(--vb-ink-muted)" }}>
+                ఫలిత బలం = ప్రయోగించిన బలం − వ్యతిరేక ఘర్షణ బలం. త్వరణం = ఫలిత బలం ÷ ద్రవ్యరాశి.
+              </p>
+            )}
+          </div>
+
+          {showFbd && (
+            <div className="sm:col-span-6 vb-card p-5">
+              <FreeBodyDiagram
+                showTelugu={lang === "te" || lang === "bilingual"}
+                spec={{
+                  objectLabel: objLabel,
+                  objectLabelTe: objLabelTe,
+                  massKg: mass,
+                  surfaceLabel: "Horizontal road surface",
+                  forces: [
+                    {
+                      id: "push",
+                      label: "Applied",
+                      labelTe: "ప్రయోగించిన బలం",
+                      magnitudeN: appliedForce,
+                      direction: pushDir,
+                      kind: "applied",
+                    },
+                    ...(opposingForce > 0
+                      ? [
+                          {
+                            id: "fric",
+                            label: "Friction",
+                            labelTe: "ఘర్షణ",
+                            magnitudeN: opposingForce,
+                            direction: oppDir,
+                            kind: "friction" as const,
+                          },
+                        ]
+                      : []),
+                  ],
+                }}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* DEDICATED SIDE CONTROL PANEL */}
+      <aside className={`${compact ? "" : "lg:col-span-4"} vb-card p-6 space-y-6 lg:sticky lg:top-24`}>
+        {/* Vehicle switcher */}
+        <div className="space-y-2">
+          <span className="text-xs font-heading font-semibold uppercase tracking-wide" style={{ color: "var(--vb-ink-muted)" }}>
+            Vehicle
+          </span>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ["auto", "Autorickshaw"],
+                ["cart", "Shopping Cart"],
+              ] as const
+            ).map(([k, lbl]) => (
               <button
-                key={code}
+                key={k}
                 type="button"
-                aria-pressed={lang === code}
-                onClick={() => setLang(code)}
-                className="px-2 py-1 rounded border cursor-pointer font-semibold"
+                aria-pressed={vehicle === k}
+                onClick={() => updateParams(() => setVehicle(k))}
+                className="py-2.5 px-3 rounded-xl text-sm font-heading font-semibold cursor-pointer transition-all"
                 style={{
-                  backgroundColor: lang === code ? "var(--vb-cobalt-soft)" : "var(--vb-surface)",
-                  borderColor: lang === code ? "var(--vb-cobalt-action)" : "var(--vb-border)",
+                  backgroundColor: vehicle === k ? "var(--vb-primary)" : "var(--vb-surface-muted)",
+                  color: vehicle === k ? "#FFFFFF" : "var(--vb-ink)",
                 }}
               >
-                {code === "bilingual" ? "EN+తె" : code === "te" ? "తెలుగు" : "EN"}
+                {lbl}
               </button>
             ))}
           </div>
+        </div>
+
+        {/* Custom sliders */}
+        <div className="space-y-5">
+          <label className="block space-y-2">
+            <span className="flex justify-between text-sm font-heading font-semibold">
+              <span>Mass (m)</span>
+              <span className="font-mono-tech" style={{ color: "var(--vb-primary)" }}>{mass} kg</span>
+            </span>
+            <input
+              type="range"
+              min={2}
+              max={20}
+              step={1}
+              value={mass}
+              onChange={(e) => updateParams(() => setMass(Number(e.target.value)))}
+              className="vb-slider"
+            />
+          </label>
+
+          <label className="block space-y-2">
+            <span className="flex justify-between text-sm font-heading font-semibold">
+              <span>Applied Force</span>
+              <span className="font-mono-tech" style={{ color: "var(--vb-success)" }}>{appliedForce} N</span>
+            </span>
+            <input
+              type="range"
+              min={10}
+              max={80}
+              step={5}
+              value={appliedForce}
+              onChange={(e) => updateParams(() => setAppliedForce(Number(e.target.value)))}
+              className="vb-slider"
+            />
+          </label>
+
+          <label className="block space-y-2">
+            <span className="flex justify-between text-sm font-heading font-semibold">
+              <span>Opposing Force</span>
+              <span className="font-mono-tech" style={{ color: "var(--vb-crimson)" }}>{opposingForce} N</span>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={50}
+              step={5}
+              value={opposingForce}
+              onChange={(e) => updateParams(() => setOpposingForce(Number(e.target.value)))}
+              className="vb-slider"
+            />
+          </label>
+        </div>
+
+        {/* Direction & toggles */}
+        <div className="space-y-2.5 pt-2 border-t" style={{ borderColor: "var(--vb-border)" }}>
           <button
             type="button"
-            onClick={handleSpeak}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border cursor-pointer font-semibold"
-            style={{ borderColor: "var(--vb-border-strong)", backgroundColor: "var(--vb-surface)" }}
-            aria-label="Hear audio explanation"
+            onClick={() => updateParams(() => setPushDir((d) => (d === "right" ? "left" : "right")))}
+            className="vb-btn-secondary w-full text-sm"
           >
-            {speech.speaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-            <span>{speech.speaking ? "Stop" : "Audio"}</span>
+            Direction: {pushDir === "right" ? "Right →" : "← Left"}
           </button>
-        </div>
-      </div>
 
-      {audioNote && (
-        <div className="text-xs p-2.5 rounded-lg border" style={{ backgroundColor: "var(--vb-amber-soft)", color: "var(--vb-amber)", borderColor: "var(--vb-amber)" }}>
-          {audioNote}
-        </div>
-      )}
-
-      {/* Sliders */}
-      <div className="grid sm:grid-cols-3 gap-4 text-sm">
-        <label className="space-y-1">
-          <div className="flex justify-between font-medium">
-            <span>Mass (m)</span>
-            <span className="font-mono-tech tabular-nums">{mass} kg</span>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              aria-pressed={compareMass}
+              onClick={() => setCompareMass((v) => !v)}
+              className="py-2 px-3 rounded-xl text-xs font-heading font-semibold cursor-pointer"
+              style={{
+                backgroundColor: compareMass ? "var(--vb-lavender)" : "var(--vb-surface-muted)",
+                color: compareMass ? "var(--vb-primary)" : "var(--vb-ink-muted)",
+              }}
+            >
+              Compare 2× mass
+            </button>
+            <button
+              type="button"
+              aria-pressed={showFbd}
+              onClick={() => setShowFbd((v) => !v)}
+              className="py-2 px-3 rounded-xl text-xs font-heading font-semibold cursor-pointer"
+              style={{
+                backgroundColor: showFbd ? "var(--vb-lavender)" : "var(--vb-surface-muted)",
+                color: showFbd ? "var(--vb-primary)" : "var(--vb-ink-muted)",
+              }}
+            >
+              Force diagram
+            </button>
           </div>
-          <input
-            type="range"
-            min={2}
-            max={20}
-            step={1}
-            value={mass}
-            onChange={(e) => { setMass(Number(e.target.value)); handleReset(); }}
-            className="w-full"
-          />
-        </label>
-        <label className="space-y-1">
-          <div className="flex justify-between font-medium">
-            <span>Applied Force</span>
-            <span className="font-mono-tech tabular-nums">{appliedForce} N</span>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={80}
-            step={5}
-            value={appliedForce}
-            onChange={(e) => { setAppliedForce(Number(e.target.value)); handleReset(); }}
-            className="w-full"
-          />
-        </label>
-        <label className="space-y-1">
-          <div className="flex justify-between font-medium">
-            <span>Opposing Force</span>
-            <span className="font-mono-tech tabular-nums">{opposingForce} N</span>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={40}
-            step={5}
-            value={opposingForce}
-            onChange={(e) => { setOpposingForce(Number(e.target.value)); handleReset(); }}
-            className="w-full"
-          />
-        </label>
-      </div>
-
-      {/* Direction, FBD & compare toggles */}
-      <div className="flex flex-wrap items-center gap-3 text-xs">
-        <button
-          type="button"
-          onClick={() => { setPushDir((d) => (d === "right" ? "left" : "right")); handleReset(); }}
-          className="vb-btn-secondary text-xs min-h-9 py-1.5 px-3"
-        >
-          Push Direction: {pushDir === "right" ? "Right →" : "← Left"}
-        </button>
-        <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium">
-          <input type="checkbox" checked={compareMass} onChange={(e) => setCompareMass(e.target.checked)} className="w-4 h-4" />
-          Compare 2× mass ({heavyMass} kg)
-        </label>
-        <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium">
-          <input type="checkbox" checked={showFbd} onChange={(e) => setShowFbd(e.target.checked)} className="w-4 h-4" />
-          Show Free-Body Diagram
-        </label>
-      </div>
-
-      {/* Live deterministic formula readout */}
-      <div className="grid sm:grid-cols-2 gap-3 font-mono-tech text-xs">
-        <div className="p-3 rounded-lg border" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface)" }}>
-          Net force = Applied − Opposing ={" "}
-          <strong>{magNet} N</strong> ({pushDir})
         </div>
-        <div className="p-3 rounded-lg border" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface)" }}>
-          Acceleration = {magNet} ÷ {mass} ={" "}
-          <strong style={{ color: "var(--vb-sage)" }}>{accelMain.toFixed(2)} m/s²</strong>
+
+        {/* Prediction box (keeps acceleration hidden until submitted or revealed!) */}
+        <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+          <label htmlFor="pg-predict" className="block font-heading font-bold text-sm" style={{ color: "var(--vb-ink)" }}>
+            Predict acceleration (m/s²)
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="pg-predict"
+              type="number"
+              step="0.1"
+              value={prediction}
+              onChange={(e) => setPrediction(e.target.value)}
+              placeholder="e.g., 4"
+              className="flex-1 min-w-0 rounded-xl border px-3 py-2 text-sm font-mono-tech"
+              style={{ borderColor: "var(--vb-border-strong)", backgroundColor: "var(--vb-surface)" }}
+            />
+            <button type="button" onClick={handleCheckPrediction} className="vb-btn-primary text-xs px-4 min-h-10">
+              Check Prediction
+            </button>
+          </div>
+          {!answerRevealed && (
+            <button
+              type="button"
+              onClick={() => setAnswerRevealed(true)}
+              className="inline-flex items-center gap-1.5 text-xs font-heading font-semibold cursor-pointer"
+              style={{ color: "var(--vb-primary)" }}
+            >
+              <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+              Reveal answer
+            </button>
+          )}
+          {predictionResult && (
+            <p className="text-xs font-medium leading-relaxed" style={{ color: "var(--vb-ink)" }}>
+              {predictionResult}
+            </p>
+          )}
         </div>
-      </div>
-
-      {/* Predict before running */}
-      <div className="flex flex-wrap items-center gap-2 text-xs p-3 rounded-xl border" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface)" }}>
-        <label htmlFor="pg-predict" className="font-semibold">
-          Predict acceleration (m/s²) before running:
-        </label>
-        <input
-          id="pg-predict"
-          type="number"
-          step="0.1"
-          value={prediction}
-          onChange={(e) => setPrediction(e.target.value)}
-          placeholder="e.g., 4"
-          className="w-24 rounded border px-2 py-1 text-xs font-mono-tech"
-          style={{ borderColor: "var(--vb-border-strong)", backgroundColor: "var(--vb-bg)" }}
-        />
-        <button type="button" onClick={handleCheckPrediction} className="vb-btn-secondary text-xs min-h-8 py-1 px-2.5">
-          Check Prediction
-        </button>
-        {predictionResult && (
-          <span className="font-medium" style={{ color: "var(--vb-cobalt-action)" }}>{predictionResult}</span>
-        )}
-      </div>
-
-      {/* Live Motion Tracks */}
-      <div className="space-y-3">
-        {renderTrackVehicle(posMain, mass, "#087F68", false)}
-        {compareMass && renderTrackVehicle(posHeavy, heavyMass, "#BE5424", true)}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            if (posMain >= 100 || simTime >= 6) {
-              setSimTime(0);
-              setPosMain(0);
-              setPosHeavy(0);
-            }
-            setRunning((r) => !r);
-          }}
-          className="vb-btn-primary text-sm"
-        >
-          {running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-          <span>{running ? "Pause" : "Run Simulation"}</span>
-        </button>
-        <button type="button" onClick={handleReset} className="vb-btn-secondary text-sm">
-          <RotateCcw className="w-4 h-4" /> Reset
-        </button>
-        <span className="text-xs font-mono-tech tabular-nums" style={{ color: "var(--vb-ink-muted)" }}>
-          t = {simTime.toFixed(1)} s
-        </span>
-      </div>
-
-      {showFbd && (
-        <FreeBodyDiagram
-          showTelugu={lang !== "en"}
-          spec={{
-            objectLabel: objLabel,
-            objectLabelTe: objLabelTe,
-            massKg: mass,
-            surfaceLabel: "Horizontal road / floor",
-            forces: [
-              { id: "ap", label: "Applied", labelTe: "నెట్టే బలం", magnitudeN: appliedForce, direction: pushDir, kind: "applied" },
-              { id: "op", label: "Opposing", labelTe: "ఘర్షణ బలం", magnitudeN: opposingForce, direction: oppDir, kind: "friction" },
-            ],
-          }}
-        />
-      )}
-
-      {/* Bilingual takeaway */}
-      <div className="text-xs space-y-1 leading-relaxed" style={{ color: "var(--vb-ink-muted)" }}>
-        {lang !== "te" && (
-          <p>
-            <strong>Physics takeaway:</strong> Acceleration increases with net force and decreases as mass grows (<code>a = F_net / m</code>). A loaded {objLabel.toLowerCase()} ({heavyMass} kg) accelerates at half the rate of the {mass} kg one under the same push.
-          </p>
-        )}
-        {lang !== "en" && (
-          <p className="font-telugu" lang="te">
-            <strong>సారాంశం:</strong> ఒకే ఫలిత బలానికి ద్రవ్యరాశి రెట్టింపు అయితే త్వరణం సగం అవుతుంది. వ్యతిరేక ఘర్షణ బలం ఎప్పుడూ నెట్టే బలాన్ని తగ్గిస్తుంది.
-          </p>
-        )}
-      </div>
+      </aside>
     </div>
   );
 }

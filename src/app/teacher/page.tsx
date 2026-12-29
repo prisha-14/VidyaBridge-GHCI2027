@@ -133,17 +133,17 @@ export default function TeacherDashboardPage() {
     <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8 w-full">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="space-y-2 max-w-[66ch]">
-          <h1 id="main-heading" tabIndex={-1} className="font-editorial text-3xl sm:text-4xl flex items-center gap-3">
-            <GraduationCap className="w-8 h-8 shrink-0" style={{ color: "var(--vb-cobalt-action)" }} aria-hidden="true" />
-            <span>Teacher Insights &amp; Review Queue</span>
+          <h1 id="main-heading" tabIndex={-1} className="font-heading font-extrabold text-[2rem] sm:text-[2.5rem] leading-tight flex items-center gap-3">
+            <GraduationCap className="w-8 h-8 shrink-0" style={{ color: "var(--vb-primary)" }} aria-hidden="true" />
+            <span>For Teachers</span>
           </h1>
-          <p className="text-sm" style={{ color: "var(--vb-ink-muted)" }}>
-            Anonymized, consent-gated classroom analytics with strict isolation between <strong>Real Learner</strong> and <strong>Demo Walkthrough</strong> data.
+          <p className="text-sm sm:text-base" style={{ color: "var(--vb-ink-muted)" }}>
+            Anonymized classroom insights with strict separation between <strong>Real Learners</strong> and <strong>Demo Walkthroughs</strong>.
           </p>
         </div>
 
-        {/* Strict Demo vs Real origin filter (defaults to Real Learner!) */}
-        <div className="flex flex-wrap gap-1.5 p-1 rounded-xl border shrink-0" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface-muted)" }} role="group" aria-label="Filter analytics data origin">
+        {/* Clean Real vs Demo segmented filter */}
+        <div className="flex flex-wrap gap-1 p-1.5 rounded-2xl shrink-0" style={{ backgroundColor: "var(--vb-surface-muted)" }} role="group" aria-label="Filter classroom view">
           {[
             { id: "real_learner", label: `Real Data (${insights?.realConsentedCount ?? 0})` },
             { id: "demo_persona", label: `Demo Data (${insights?.demoSessionCount ?? 0})` },
@@ -228,13 +228,12 @@ export default function TeacherDashboardPage() {
             <section className="lg:col-span-5 vb-card p-6 space-y-3 vb-paper-margin">
               <div className="flex items-center justify-between text-xs font-semibold uppercase" style={{ color: "var(--vb-terracotta)" }}>
                 <span>Actionable Classroom Recommendation</span>
-                <span className="font-mono-tech">{insights.classroomAction.generationOrigin}</span>
               </div>
               <p className="text-sm sm:text-base leading-relaxed">
                 {insights.classroomAction.suggestion}
               </p>
               <p className="text-xs" style={{ color: "var(--vb-ink-muted)" }}>
-                Derived strictly from the anonymized barrier counts visible in the selected filter.
+                Based only on the anonymized classroom view selected above.
               </p>
               {insights.totalConsentedSessions === 0 && origin === "real_learner" && (
                 <button
@@ -393,7 +392,7 @@ export default function TeacherDashboardPage() {
           <div>
             <h2 className="text-lg font-semibold">Telugu Technical Term Approval</h2>
             <p className="text-xs" style={{ color: "var(--vb-ink-muted)" }}>
-              Every glossary entry stays tagged <code>ai_draft</code> until approved here by a fluent Telugu speaker. Never claim teacher validation without recorded approval.
+              Every glossary entry stays tagged <strong>Draft</strong> until approved here by a fluent Telugu educator.
             </p>
           </div>
           <label className="text-xs flex items-center gap-2">
@@ -425,8 +424,8 @@ export default function TeacherDashboardPage() {
                   <td className="py-2.5 pr-4 font-medium">{t.termEn}</td>
                   <td className="py-2.5 pr-4 font-telugu" lang="te">{t.termTe}</td>
                   <td className="py-2.5 pr-4">
-                    <span className="vb-badge" style={{ backgroundColor: t.reviewStatus === "ai_draft" ? "var(--vb-amber-soft)" : "var(--vb-sage-soft)", color: t.reviewStatus === "ai_draft" ? "var(--vb-amber)" : "var(--vb-sage)" }}>
-                      {t.reviewStatus === "ai_draft" ? "ai_draft" : `Verified (${t.reviewedBy ?? "Reviewer"})`}
+                    <span className="vb-badge" style={{ backgroundColor: t.reviewStatus === "ai_draft" ? "var(--vb-peach)" : "var(--vb-mint)", color: t.reviewStatus === "ai_draft" ? "var(--vb-amber)" : "var(--vb-success)" }}>
+                      {t.reviewStatus === "ai_draft" ? "Draft · Needs review" : `Verified (${t.reviewedBy ?? "Reviewer"})`}
                     </span>
                   </td>
                   <td className="py-2.5">
