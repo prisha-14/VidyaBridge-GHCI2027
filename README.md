@@ -2,7 +2,7 @@
 
 **GHCI 2027 Hackathon (AnitaB.org India) · Round 2 Prototype**  
 *Problem Statement 2: Accessible Learning*  
-**Live Deployment:** [https://vidyabridge-prishaojha07-2253s-projects.vercel.app](https://vidyabridge-prishaojha07-2253s-projects.vercel.app) *(Gemini Live + Supabase Postgres/`pgvector`)*
+**Live Deployment:** [https://vidyabridge-chi.vercel.app](https://vidyabridge-chi.vercel.app) *(Gemini Live + Supabase Postgres/`pgvector`)*
 
 VidyaBridge is a multilingual, GenAI-powered learning platform designed for **engineering freshmen transitioning from Telugu-medium schooling to English-medium college** — starting with **Physics (Newton’s Laws of Motion)** in **English ↔ Telugu**.
 

@@ -37,6 +37,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://vidyabridge-chi.vercel.app"),
   title: {
     default: "VidyaBridge — Same Wrong Answer. Different Reasons.",
     template: "%s | VidyaBridge",
