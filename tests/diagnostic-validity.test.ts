@@ -53,7 +53,7 @@ describe("Diagnostic Validity & Anti-Spoofing End-to-End Suite (Issues 1–7)", 
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          learnerId: "learner_lakshmi",
+          learnerId: "learner_lakshmi_demo",
           mode: "diagnose",
           questionText: "24 V battery and 6 Ω resistor. Find current.",
           studentAttempt: "144",
@@ -113,7 +113,7 @@ describe("Diagnostic Validity & Anti-Spoofing End-to-End Suite (Issues 1–7)", 
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            learnerId: "learner_lakshmi",
+            learnerId: "learner_lakshmi_demo",
             mode: "diagnose",
             questionText: "24 V battery and 6 Ω resistor. Find current.",
             studentAttempt: "144",
@@ -153,7 +153,7 @@ describe("Diagnostic Validity & Anti-Spoofing End-to-End Suite (Issues 1–7)", 
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            learnerId: "learner_ananya",
+            learnerId: "learner_ananya_demo",
             mode: "diagnose",
             questionText: "24 V battery and 6 Ω resistor. Find current.",
             studentAttempt: "144",
@@ -196,7 +196,7 @@ describe("Diagnostic Validity & Anti-Spoofing End-to-End Suite (Issues 1–7)", 
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            learnerId: "learner_rahul",
+            learnerId: "learner_rahul_demo",
             mode: "diagnose",
             questionText: "30 వోల్ట్ల బ్యాటరీకి 5 ఓమ్ల నిరోధం కనెక్ట్ చేస్తే విద్యుత్ ప్రవాహం ఎంత?",
             studentAttempt: "150",
@@ -230,27 +230,27 @@ describe("Diagnostic Validity & Anti-Spoofing End-to-End Suite (Issues 1–7)", 
     expect(re.spacedRevisionScheduled).toEqual(["1d", "3d", "7d"]);
 
     // Verify Learning DNA actually updated & persisted
-    const dna = await store.listDna("learner_rahul");
+    const dna = await store.listDna("learner_rahul_demo");
     expect(dna.some((d) => d.evidenceCount > 0)).toBe(true);
 
     // Verify Continue Learning returns persisted revisionQueue separating immediate vs retention!
     const cont = await (
-      await continueGET(new Request("http://localhost/api/profile/learner_rahul/continue"), {
-        params: Promise.resolve({ id: "learner_rahul" }),
+      await continueGET(new Request("http://localhost/api/profile/learner_rahul_demo/continue"), {
+        params: Promise.resolve({ id: "learner_rahul_demo" }),
       })
     ).json();
     expect(cont.independentProgress.immediateReassessment.passed).toBeGreaterThanOrEqual(1);
     expect(cont.revisionQueue.length).toBeGreaterThanOrEqual(3);
 
     // Grade one long-term retention check separately!
-    const revItems = await listRevisionItems("learner_rahul");
+    const revItems = await listRevisionItems("learner_rahul_demo");
     const ret = await (
       await retentionCheckPOST(
         new Request("http://localhost/api/retention/check", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            learnerId: "learner_rahul",
+            learnerId: "learner_rahul_demo",
             revisionId: revItems[0].id,
             studentAnswer: "4 A",
           }),

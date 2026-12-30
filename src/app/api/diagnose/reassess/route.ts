@@ -78,10 +78,22 @@ export async function POST(req: Request) {
       primaryH && (ALL_BARRIERS as string[]).includes(primaryH) ? (primaryH as BarrierType) : "CONCEPT";
 
     if (session.learnerId && session.learnerId !== "anonymous_guest") {
-      const curDna = await store.listDna(session.learnerId);
-      await store.upsertDnaBatch(
-        computeDnaUpdates(curDna, session.learnerId, session.id, dnaBarrier, graded.isCorrect && !body.isGuessed, false)
-      );
+      const learnerRecord = await store.getLearner(session.learnerId);
+      if (learnerRecord) {
+        const curDna = await store.listDna(session.learnerId);
+        const dnaUpdates = computeDnaUpdates(
+          curDna,
+          session.learnerId,
+          session.id,
+          dnaBarrier,
+          graded.isCorrect && !body.isGuessed,
+          false
+        ).map((rec) =>
+          // Preserve Postgres FK learning_dna.last_session_id -> diagnostic_sessions(id)
+          rec.lastSessionId?.startsWith("dgs_") ? { ...rec, lastSessionId: undefined } : rec
+        );
+        await store.upsertDnaBatch(dnaUpdates);
+      }
 
       const db = getAdminDb();
       if (db) {

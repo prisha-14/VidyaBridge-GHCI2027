@@ -129,11 +129,13 @@ export async function POST(req: Request) {
       teacherReviewId = safeId("rev_dyn");
       await store.upsertReview({
         id: teacherReviewId,
-        sessionId: session.id,
-        questionId: session.canonicalConceptId,
+        // Leave legacy diagnostic_sessions / question_templates FKs null for dynamic /diagnose sessions;
+        // full session metadata, attempts, evidence & provenance live inside studentNote JSON below.
         triggerReason: "ambiguous_evidence",
         studentNote: JSON.stringify({
           source: "diagnose_my_doubt",
+          dynamicSessionId: session.id,
+          dataOrigin: session.dataOrigin,
           subject: session.subjectName,
           concept: session.topic,
           originalQuestion: session.questionText,

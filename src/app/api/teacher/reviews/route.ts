@@ -15,21 +15,33 @@ export async function GET(req: Request) {
   const lessonMap = new Map(lessons.map((l) => [l.id, l]));
   const canViewReal = !isTeacherKeyConfigured() || verifyTeacherKeyHeader(req);
 
+  const parseDynMeta = (note?: string): { source?: string; dataOrigin?: "demo_persona" | "real_learner"; subject?: string; concept?: string } | null => {
+    if (!note || !note.startsWith("{")) return null;
+    try { return JSON.parse(note); } catch { return null; }
+  };
+
   const hydrated = reviews
     .filter((r) => {
       const sess = r.sessionId ? sessionMap.get(r.sessionId) : undefined;
-      const origin = sess?.dataOrigin ?? r.dataOrigin ?? "real_learner";
+      const dyn = parseDynMeta(r.studentNote);
+      const origin = sess?.dataOrigin ?? dyn?.dataOrigin ?? r.dataOrigin ?? "real_learner";
       return origin === "demo_persona" || canViewReal;
     })
     .map((r) => {
       const sess = r.sessionId ? sessionMap.get(r.sessionId) : undefined;
       const learner = sess ? learnerMap.get(sess.learnerId) : undefined;
       const lesson = sess ? lessonMap.get(sess.lessonId) : undefined;
+      const dyn = parseDynMeta(r.studentNote);
+      const origin = sess?.dataOrigin ?? dyn?.dataOrigin ?? r.dataOrigin ?? "real_learner";
       return {
         ...r,
-        learnerName: learner?.displayName ?? r.learnerName ?? "Anonymized learner",
-        dataOrigin: sess?.dataOrigin ?? r.dataOrigin ?? "real_learner",
-        lessonTitle: lesson?.titleEn ?? r.lessonTitle,
+        learnerName:
+          learner?.displayName ??
+          (origin === "demo_persona" ? "Demo Scenario" : r.learnerName ?? "Anonymized learner"),
+        dataOrigin: origin,
+        lessonTitle:
+          lesson?.titleEn ??
+          (dyn?.subject && dyn?.concept ? `${dyn.subject} — ${dyn.concept}` : r.lessonTitle),
         currentBarrier: sess?.primaryBarrier ?? r.currentBarrier ?? null,
       };
     });
