@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
-import { Bookmark, Check, Volume2, X } from "lucide-react";
+import { Bookmark, Check, X } from "lucide-react";
+import { AudioPlayer } from "@/components/speech/AudioPlayer";
 import type { GlossaryTerm } from "@/types/domain";
 import { useApp } from "@/components/providers/AppProvider";
-import { useSpeech } from "@/lib/speech/useSpeech";
 
 const SAVED_TERMS_KEY = "vidyabridge_saved_glossary_ids";
 
@@ -23,8 +23,7 @@ export function ClickableBilingualText({
   text: string;
   glossary: GlossaryTerm[];
 }) {
-  const { prefs, announce } = useApp();
-  const speech = useSpeech(prefs.ttsRate);
+  const { announce } = useApp();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [activeTerm, setActiveTerm] = useState<GlossaryTerm | null>(null);
   const [savedIds, setSavedIds] = useState<string[]>(() => {
@@ -35,7 +34,6 @@ export function ClickableBilingualText({
       return [];
     }
   });
-  const [ttsNote, setTtsNote] = useState<string | null>(null);
 
   // Match glossary terms (longest first to avoid partial matches)
   const sortedTerms = useMemo(
@@ -48,7 +46,6 @@ export function ClickableBilingualText({
 
   const openTerm = (term: GlossaryTerm) => {
     setActiveTerm(term);
-    setTtsNote(null);
     dialogRef.current?.showModal();
   };
 
@@ -166,35 +163,15 @@ export function ClickableBilingualText({
               </p>
             </div>
 
-            {ttsNote && (
-              <p className="text-xs p-2 rounded border" style={{ backgroundColor: "var(--vb-amber-soft)", color: "#78350F", borderColor: "var(--vb-amber)" }}>
-                {ttsNote}
-              </p>
-            )}
+            <AudioPlayer
+              compact
+              label={activeTerm.termEn}
+              textEn={`${activeTerm.termEn}. ${activeTerm.definitionEn}`}
+              textTe={`${activeTerm.termTe}. ${activeTerm.definitionTe}`}
+              textMixed={`${activeTerm.termEn}, అంటే ${activeTerm.termTe}. ${activeTerm.definitionTe}`}
+            />
 
-            <div className="flex flex-wrap gap-2 justify-between pt-2 border-t" style={{ borderColor: "var(--vb-border)" }}>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const res = speech.speak(`${activeTerm.termEn}. ${activeTerm.definitionEn}`, "en-IN");
-                    setTtsNote(res.note ?? null);
-                  }}
-                  className="vb-btn-secondary text-xs min-h-9 py-1.5"
-                >
-                  <Volume2 className="w-3.5 h-3.5" /> EN Audio
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const res = speech.speak(activeTerm.termTe, "te-IN");
-                    setTtsNote(res.note ?? null);
-                  }}
-                  className="vb-btn-secondary text-xs min-h-9 py-1.5 font-telugu"
-                >
-                  తె Audio
-                </button>
-              </div>
+            <div className="flex flex-wrap gap-2 justify-end pt-2 border-t" style={{ borderColor: "var(--vb-border)" }}>
               <button
                 type="button"
                 onClick={() => toggleSave(activeTerm.id)}

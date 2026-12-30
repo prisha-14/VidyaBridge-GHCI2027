@@ -12,9 +12,8 @@ import {
   MessageCircleQuestion,
   Mic,
   MicOff,
-  Volume2,
-  VolumeX,
 } from "lucide-react";
+import { AudioPlayer } from "@/components/speech/AudioPlayer";
 import { useApp } from "@/components/providers/AppProvider";
 import { useSpeech } from "@/lib/speech/useSpeech";
 import {
@@ -104,7 +103,6 @@ export default function DiagnosticStudioPage() {
   const [reasoning, setReasoning] = useState("");
   const [reasoningLang, setReasoningLang] = useState<"en" | "te" | "mixed">("en");
   const [submitting, setSubmitting] = useState(false);
-  const [audioNotice, setAudioNotice] = useState<string | null>(null);
   const [lastInputMode, setLastInputMode] = useState<"pointer" | "keyboard" | "voice">("pointer");
   const startTimeRef = useRef<number>(0);
 
@@ -701,12 +699,6 @@ export default function DiagnosticStudioPage() {
     }
   };
 
-  const handleReadPassage = (chunk: DocumentChunk, mode: "en" | "te") => {
-    const text = mode === "te" ? chunk.contentLocalized.te ?? chunk.contentEn : chunk.contentEn;
-    const res = speech.speak(text, mode === "te" ? "te-IN" : "en-IN");
-    setAudioNotice(res.note ?? null);
-  };
-
   const handleChallenge = async (note: string) => {
     if (!session) return;
     const updatedSession: DiagnosticSession = { ...session, status: "needs_teacher_review" };
@@ -900,47 +892,22 @@ export default function DiagnosticStudioPage() {
                 </div>
               </div>
 
-              {audioNotice && (
-                <div className="text-xs p-2.5 rounded-lg border" style={{ backgroundColor: "var(--vb-amber-soft)", color: "var(--vb-amber)", borderColor: "var(--vb-amber)" }}>
-                  {audioNotice}
-                </div>
-              )}
-
-              {prefs.captionsEnabled && speech.captionText && (
-                <div className="text-xs p-2.5 rounded-lg border" style={{ backgroundColor: "var(--vb-surface-muted)", borderColor: "var(--vb-border)" }}>
-                  <strong>Caption:</strong> {speech.captionText.slice(0, 180)}…
-                </div>
-              )}
-
               <div className="space-y-4">
                 {chunks.slice(0, 2).map((chunk) => (
-                  <article key={chunk.id} className="space-y-2 pb-4 border-b last:border-b-0 last:pb-0" style={{ borderColor: "var(--vb-border)" }}>
+                  <article key={chunk.id} className="space-y-3 pb-4 border-b last:border-b-0 last:pb-0" style={{ borderColor: "var(--vb-border)" }}>
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono-tech text-xs px-2 py-0.5 rounded" style={{ backgroundColor: "var(--vb-cobalt-soft)", color: "var(--vb-cobalt-action)" }}>
                         {chunk.chapter} · {chunk.section} · {chunk.pageLabel}
                       </span>
-                      <div className="flex gap-1">
-                        <button
-                          type="button"
-                          onClick={() => (speech.speaking ? speech.stop() : handleReadPassage(chunk, "en"))}
-                          className="p-1.5 rounded border cursor-pointer"
-                          style={{ borderColor: "var(--vb-border)" }}
-                          aria-label={`Listen to ${chunk.heading} in English`}
-                        >
-                          {speech.speaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleReadPassage(chunk, "te")}
-                          className="px-1.5 py-1 rounded border text-[11px] font-telugu cursor-pointer"
-                          style={{ borderColor: "var(--vb-border)" }}
-                          aria-label={`Listen to ${chunk.heading} in Telugu`}
-                        >
-                          తె
-                        </button>
-                      </div>
                     </div>
-                    <h2 className="font-semibold text-base">{chunk.heading}</h2>
+                    <h2 className="font-heading font-bold text-base">{chunk.heading}</h2>
+                    <AudioPlayer
+                      label={chunk.heading}
+                      textEn={chunk.contentEn}
+                      textTe={chunk.contentLocalized.te ?? chunk.contentEn}
+                      textMixed={`${chunk.contentLocalized.te ?? ""} ${chunk.contentEn}`.trim()}
+                      allowExplainMode
+                    />
                     {passageLang === "te" && chunk.contentLocalized.te && (
                       <>
                         <p className="text-sm font-telugu leading-relaxed p-2.5 rounded-lg" lang="te" style={{ backgroundColor: "var(--vb-surface-muted)" }}>

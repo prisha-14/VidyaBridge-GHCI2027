@@ -18,6 +18,19 @@ export interface OfflineActiveSnapshot {
   updatedAt: string;
 }
 
+export interface CachedAudioEntry {
+  cacheKey: string;
+  mimeType: string;
+  audioData: ArrayBuffer;
+  bytes: number;
+  language: string;
+  voiceId: string;
+  mode: string;
+  label?: string;
+  text: string;
+  createdAt: string;
+}
+
 interface VidyaBridgeDb extends DBSchema {
   lessonPacks: {
     key: string;
@@ -47,6 +60,10 @@ interface VidyaBridgeDb extends DBSchema {
     key: string; // `${learnerId}::${lessonId}`
     value: OfflineActiveSnapshot;
   };
+  audioCache: {
+    key: string;
+    value: CachedAudioEntry;
+  };
 }
 
 let dbPromise: Promise<IDBPDatabase<VidyaBridgeDb>> | null = null;
@@ -54,7 +71,7 @@ let dbPromise: Promise<IDBPDatabase<VidyaBridgeDb>> | null = null;
 function getDb() {
   if (typeof window === "undefined") return null;
   if (!dbPromise) {
-    dbPromise = openDB<VidyaBridgeDb>("vidyabridge-offline-v1", 2, {
+    dbPromise = openDB<VidyaBridgeDb>("vidyabridge-offline-v1", 3, {
       upgrade(db) {
         if (!db.objectStoreNames.contains("lessonPacks")) {
           db.createObjectStore("lessonPacks", { keyPath: "lesson.id" });
@@ -76,6 +93,9 @@ function getDb() {
         }
         if (!db.objectStoreNames.contains("activeSessions")) {
           db.createObjectStore("activeSessions", { keyPath: "key" });
+        }
+        if (!db.objectStoreNames.contains("audioCache")) {
+          db.createObjectStore("audioCache", { keyPath: "cacheKey" });
         }
       },
     });
@@ -261,3 +281,35 @@ export async function flushOfflineQueue(): Promise<{ synced: number }> {
 
 /** Backward-compatible alias for older callers. */
 export const flushOfflineAttempts = flushOfflineQueue;
+
+export async function getCachedAudio(cacheKey: string): Promise<CachedAudioEntry | null> {
+  const db = getDb();
+  if (!db) return null;
+  return (await (await db).get("audioCache", cacheKey)) ?? null;
+}
+
+export async function saveCachedAudio(entry: CachedAudioEntry): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+  await (await db).put("audioCache", entry);
+}
+
+export async function listCachedAudio(): Promise<CachedAudioEntry[]> {
+  const db = getDb();
+  if (!db) return [];
+  return (await db).getAll("audioCache");
+}
+
+export async function deleteCachedAudio(cacheKey: string): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+  await (await db).delete("audioCache", cacheKey);
+}
+
+export async function getAudioCacheStats(): Promise<{ count: number; totalBytes: number }> {
+  const entries = await listCachedAudio();
+  return {
+    count: entries.length,
+    totalBytes: entries.reduce((sum, e) => sum + (e.bytes ?? e.audioData.byteLength), 0),
+  };
+}

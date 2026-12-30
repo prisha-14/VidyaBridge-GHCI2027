@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, CheckCircle2, Circle, Compass, List, Network } from "lucide-react";
 import { KNOWLEDGE_GRAPH_NODES, type ConceptNode, type NodeState } from "@/lib/data/knowledge-graph";
+import { AudioPlayer } from "@/components/speech/AudioPlayer";
 import type { GlossaryTerm, LearningDnaRecord } from "@/types/domain";
 
 function stateMeta(state: NodeState) {
@@ -256,6 +257,14 @@ export function KnowledgeGraph({
         <p className="font-telugu text-xs leading-relaxed" lang="te" style={{ color: "var(--vb-ink-muted)" }}>
           {selected.explanationTe}
         </p>
+
+        <AudioPlayer
+          compact
+          label={selected.labelEn}
+          textEn={`${selected.labelEn}. ${selected.explanationEn}`}
+          textTe={`${selected.labelTe}. ${selected.explanationTe}`}
+          textMixed={`${selected.labelEn}, ${selected.labelTe}. ${selected.explanationTe}`}
+        />
 
         <div className="grid sm:grid-cols-2 gap-3 text-xs">
           <div className="vb-card-muted p-3 space-y-1">

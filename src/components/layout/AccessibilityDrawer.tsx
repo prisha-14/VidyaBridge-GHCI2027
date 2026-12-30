@@ -177,13 +177,17 @@ export function AccessibilityDrawer() {
             className="w-full"
           />
           <ul className="text-xs space-y-1 pt-1" style={{ color: "var(--vb-ink-muted)" }}>
-            <li>English OS voice: {hasEnglishVoice ? "Available" : "Checking / unavailable"}</li>
-            <li>
-              Telugu OS voice (<code>te-IN</code>):{" "}
-              {hasTeluguVoice ? "Available on device" : "Not installed on this OS (bilingual captions active)"}
-            </li>
+            <li>Neural narration: Active (Indian English, Telugu &amp; mixed — works without OS Telugu voices)</li>
+            <li>Device fallback voices: EN {hasEnglishVoice ? "ready" : "none"} · TE {hasTeluguVoice ? "ready" : "uses cloud/cached audio"}</li>
             <li>Speech-to-Text input: {hasStt ? "Supported in this browser" : "Not supported (type fallback active)"}</li>
           </ul>
+          <a
+            href="/audio-preview"
+            className="inline-block text-xs font-heading font-semibold underline pt-1"
+            style={{ color: "var(--vb-primary)" }}
+          >
+            Preview &amp; compare narrator voices →
+          </a>
         </div>
 
         {systemStatus && (

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import { AudioPlayer } from "@/components/speech/AudioPlayer";
 
 const STORY_STEPS = [
   {
@@ -150,6 +151,16 @@ export function LakshmiStory() {
                 <p className="font-telugu text-[15px] leading-relaxed max-w-[52ch]" lang="te" style={{ color: "var(--vb-ink-muted)" }}>
                   {current.copyTe}
                 </p>
+                <div className="pt-1 max-w-lg">
+                  <AudioPlayer
+                    compact
+                    label={`Chapter ${stepIdx + 1}`}
+                    textEn={`${current.titleEn}. ${current.copyEn}`}
+                    textTe={`${current.titleTe}. ${current.copyTe}`}
+                    textMixed={`${current.copyTe} ${current.copyEn}`}
+                    allowExplainMode={false}
+                  />
+                </div>
               </motion.div>
             </AnimatePresence>
           </div>

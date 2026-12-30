@@ -1,11 +1,10 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Eye, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
-import { useSpeech } from "@/lib/speech/useSpeech";
+import { Eye, Pause, Play, RotateCcw } from "lucide-react";
 import { FreeBodyDiagram } from "@/components/physics/FreeBodyDiagram";
 import { MathFormula } from "@/components/physics/MathFormula";
+import { AudioPlayer } from "@/components/speech/AudioPlayer";
 
 type VehicleKind = "auto" | "cart";
 
@@ -86,9 +85,6 @@ export function PhysicsPlayground({
   initialPush?: number;
   initialFriction?: number;
 }) {
-  const { prefs } = useApp();
-  const speech = useSpeech(prefs.ttsRate);
-
   const [vehicle, setVehicle] = useState<VehicleKind>("auto");
   const [mass, setMass] = useState(initialMass);
   const [appliedForce, setAppliedForce] = useState(initialPush);
@@ -107,7 +103,6 @@ export function PhysicsPlayground({
   const [simTime, setSimTime] = useState(0);
   const [posMain, setPosMain] = useState(0);
   const [posHeavy, setPosHeavy] = useState(0);
-  const [audioNote, setAudioNote] = useState<string | null>(null);
   const rafRef = useRef<number | null>(null);
   const lastTsRef = useRef<number | null>(null);
 
@@ -179,26 +174,6 @@ export function PhysicsPlayground({
       setPredictionResult(`Spot on! Acceleration is ${accelMain.toFixed(2)} m/s² (${magNet} N ÷ ${mass} kg).`);
     } else {
       setPredictionResult(`Close — actual acceleration is ${accelMain.toFixed(2)} m/s² = (${appliedForce} − ${opposingForce}) ÷ ${mass}. Run the vehicle to see it move!`);
-    }
-  };
-
-  const handleSpeak = () => {
-    if (speech.speaking) {
-      speech.stop();
-      return;
-    }
-    if (lang === "te") {
-      const res = speech.speak(
-        `ఫలిత బలం ${magNet} న్యూటన్లు. ద్రవ్యరాశి ${mass} కిలోగ్రాములు.`,
-        "te-IN"
-      );
-      setAudioNote(res.note ?? null);
-    } else {
-      const res = speech.speak(
-        `With applied force ${appliedForce} newtons and opposing friction ${opposingForce} newtons, net force is ${magNet} newtons on a ${mass} kilogram ${vehicle === "auto" ? "autorickshaw" : "shopping cart"}.`,
-        "en-IN"
-      );
-      setAudioNote(res.note ?? null);
     }
   };
 
@@ -340,12 +315,28 @@ export function PhysicsPlayground({
               <RotateCcw className="w-4 h-4" />
               Reset
             </button>
-            <button type="button" onClick={handleSpeak} className="vb-btn-secondary ml-auto">
-              {speech.speaking ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-              Audio
-            </button>
           </div>
-          {audioNote && <p className="text-xs" style={{ color: "#596078" }}>{audioNote}</p>}
+          <AudioPlayer
+            compact
+            label={`${objLabel} explanation`}
+            allowExplainMode
+            allowHints={answerRevealed}
+            textEn={
+              answerRevealed
+                ? `A ${mass} kg ${objLabel.toLowerCase()} is pushed with ${appliedForce} N ${pushDir}, opposed by ${opposingForce} N friction. Net force is ${magNet} N, so acceleration is ${accelMain.toFixed(2)} m/s².`
+                : `A ${mass} kg ${objLabel.toLowerCase()} is pushed with ${appliedForce} N ${pushDir}, opposed by ${opposingForce} N friction. Predict the acceleration first before running the simulation.`
+            }
+            textTe={
+              answerRevealed
+                ? `${mass} కిలోగ్రాముల ${objLabelTe} పై ${appliedForce} న్యూటన్ల బలం మరియు ${opposingForce} న్యూటన్ల ఘర్షణ పనిచేస్తున్నాయి. ఫలిత బలం ${magNet} న్యూటన్లు. త్వరణం ${accelMain.toFixed(2)} మీటర్లు ప్రతి సెకను స్క్వేర్.`
+                : `${mass} కిలోగ్రాముల ${objLabelTe} పై ${appliedForce} న్యూటన్ల బలం మరియు ${opposingForce} న్యూటన్ల ఘర్షణ పనిచేస్తున్నాయి. ముందుగా త్వరణాన్ని ఊహించండి.`
+            }
+            textMixed={
+              answerRevealed
+                ? `ఈ ${mass} kg ${objLabel} పై ${appliedForce} N push మరియు ${opposingForce} N opposing friction ఉంది. కాబట్టి net force equals ${magNet} N, acceleration equals ${accelMain.toFixed(2)} m/s².`
+                : `ఈ ${mass} kg ${objLabel} పై ${appliedForce} N push మరియు ${opposingForce} N friction ఉంది. ముందుగా acceleration ఎంత ఉంటుందో guess చేయండి.`
+            }
+          />
         </div>
 
         {/* Bilingual explanation + Free-body diagram */}

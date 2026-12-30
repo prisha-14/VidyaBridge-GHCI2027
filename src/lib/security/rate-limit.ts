@@ -105,6 +105,7 @@ export const RATE_LIMITS = {
   pdfUpload: { bucket: "pdf_upload", limit: 10, windowMs: 10 * 60 * 1000 },
   ragAsk: { bucket: "rag_ask", limit: 30, windowMs: 60 * 1000 },
   tutor: { bucket: "tutor", limit: 30, windowMs: 60 * 1000 },
+  tts: { bucket: "tts", limit: 20, windowMs: 60 * 1000 },
   attempt: { bucket: "attempt", limit: 120, windowMs: 60 * 1000 },
   offlineSync: { bucket: "offline_sync", limit: 30, windowMs: 60 * 1000 },
 } as const;

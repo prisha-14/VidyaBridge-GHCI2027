@@ -7,6 +7,7 @@ import { BARRIER_META } from "@/lib/constants/barriers";
 import { MathFormula } from "@/components/physics/MathFormula";
 import { InertiaCartSim } from "@/components/physics/InertiaCartSim";
 import { InteractiveFbdBuilder } from "@/components/physics/FreeBodyDiagram";
+import { AudioPlayer } from "@/components/speech/AudioPlayer";
 import { BarrierIcon } from "@/components/diagnostic/BeliefStateBars";
 
 export function InterventionPanel({
@@ -54,12 +55,20 @@ export function InterventionPanel({
           </span>
         </div>
 
-        <h3 className="text-xl font-semibold font-editorial leading-snug">
+        <h3 className="text-xl font-semibold font-heading leading-snug">
           {content.titleEn}
         </h3>
         <p className="font-telugu text-sm font-medium" lang="te">
           {content.titleTe}
         </p>
+        <AudioPlayer
+          compact
+          label={content.titleEn}
+          textEn={content.explanationEn}
+          textTe={content.explanationTe}
+          textMixed={`${content.explanationTe} ${content.explanationEn}`}
+          allowExplainMode
+        />
 
         <div className="text-sm bg-white/75 rounded-lg p-3 space-y-1">
           <p className="font-semibold">Why VidyaBridge chose this:</p>

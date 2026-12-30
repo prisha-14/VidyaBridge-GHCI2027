@@ -33,6 +33,7 @@ import { PRE_POST_CHECK_ITEMS } from "@/lib/data/seed";
 import { KnowledgeGraph } from "@/components/learn/KnowledgeGraph";
 import { OfflineManagerCard } from "@/components/learn/OfflineManagerCard";
 import { LessonArtwork } from "@/components/learn/LessonArtwork";
+import { AudioPlayer } from "@/components/speech/AudioPlayer";
 import { StudentAvatar } from "@/components/brand/StudentAvatar";
 import type {
   CourseMaterial,
@@ -588,6 +589,13 @@ function LearnHubInner() {
                     <p className="font-telugu text-xs" lang="te" style={{ color: "var(--vb-ink-muted)" }}>
                       {term.definitionTe}
                     </p>
+                    <AudioPlayer
+                      compact
+                      label={term.termEn}
+                      textEn={`${term.termEn}. ${term.definitionEn}`}
+                      textTe={`${term.termTe}. ${term.definitionTe}`}
+                      textMixed={`${term.termEn}, ${term.termTe}. ${term.definitionTe}`}
+                    />
                     <p className="text-xs pt-2 border-t" style={{ borderColor: "var(--vb-border)", color: "var(--vb-ink-muted)" }}>
                       Example: {term.exampleEn}
                     </p>

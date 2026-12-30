@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { CheckCircle2, ChevronDown, ChevronUp, Download, RefreshCw, WifiOff } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
-import { listOfflinePacks } from "@/lib/offline/db";
+import { listOfflinePacks, getAudioCacheStats } from "@/lib/offline/db";
 
 const LAST_SYNC_KEY = "vidyabridge_last_sync_at";
 
@@ -16,6 +16,7 @@ export function OfflineManagerCard({
 }) {
   const { isOnline, queuedCount, syncNow } = useApp();
   const [packCount, setPackCount] = useState(0);
+  const [audioCount, setAudioCount] = useState(0);
   const [approxKb, setApproxKb] = useState(0);
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -23,9 +24,10 @@ export function OfflineManagerCard({
 
   useEffect(() => {
     void (async () => {
-      const packs = await listOfflinePacks();
+      const [packs, audioStats] = await Promise.all([listOfflinePacks(), getAudioCacheStats()]);
       setPackCount(packs.length);
-      const bytes = new Blob([JSON.stringify(packs)]).size;
+      setAudioCount(audioStats.count);
+      const bytes = new Blob([JSON.stringify(packs)]).size + audioStats.totalBytes;
       setApproxKb(Math.round(bytes / 1024));
       try {
         setLastSync(localStorage.getItem(LAST_SYNC_KEY));
@@ -78,9 +80,9 @@ export function OfflineManagerCard({
               Offline Downloads
             </p>
             <p className="text-xs" style={{ color: "var(--vb-ink-muted)" }}>
-              {packCount > 0
-                ? `${packCount} lesson pack(s) saved (~${approxKb} KB)`
-                : "Save lessons for internet-free study"}
+              {packCount > 0 || audioCount > 0
+                ? `${packCount} lesson pack(s) · ${audioCount} audio clip(s) saved (~${approxKb} KB)`
+                : "Save lessons and neural audio for internet-free study"}
             </p>
           </div>
         </div>
