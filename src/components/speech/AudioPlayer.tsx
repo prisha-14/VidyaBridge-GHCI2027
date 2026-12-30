@@ -619,7 +619,7 @@ export function AudioPlayer({
 
           <div className="space-y-1.5">
             <span className="font-heading font-semibold block" style={{ color: "var(--vb-ink)" }}>Narrator</span>
-            <div className="grid sm:grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               {NARRATOR_VOICES.map((v) => {
                 const selected = voiceId === v.id;
                 return (

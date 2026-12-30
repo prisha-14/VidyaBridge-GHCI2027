@@ -5,6 +5,8 @@ import { checkRateLimit, RATE_LIMITS, rateLimitResponse } from "@/lib/security/r
 import { synthesizeSpeech } from "@/lib/speech/server-tts";
 import { ALLOWED_VOICE_IDS, DEFAULT_VOICE_ID } from "@/lib/speech/voices";
 
+export const maxDuration = 60;
+
 const TtsRequestSchema = z.object({
   text: z.string().min(1, "Text is required").max(1200, "Maximum 1,200 characters per narration clip"),
   language: z.enum(["en-IN", "te-IN", "te-en"]).default("te-en"),
