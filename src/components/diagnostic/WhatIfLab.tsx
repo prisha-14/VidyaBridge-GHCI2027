@@ -253,14 +253,20 @@ export function WhatIfLab() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => applyPreset("blank")}
-          className="vb-btn-secondary text-sm shrink-0 self-start lg:self-center"
-        >
-          <RotateCcw className="w-4 h-4" aria-hidden="true" />
-          Reset
-        </button>
+        <div className="flex flex-wrap gap-2 shrink-0 self-start lg:self-center">
+          <Link href="/ask" className="vb-btn-primary text-sm">
+            Try Your Own Question
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </Link>
+          <button
+            type="button"
+            onClick={() => applyPreset("blank")}
+            className="vb-btn-secondary text-sm"
+          >
+            <RotateCcw className="w-4 h-4" aria-hidden="true" />
+            Reset
+          </button>
+        </div>
       </div>
 
       {/* Preset buttons */}

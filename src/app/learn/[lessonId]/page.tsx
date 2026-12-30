@@ -902,6 +902,7 @@ export default function DiagnosticStudioPage() {
                     </div>
                     <h2 className="font-heading font-bold text-base">{chunk.heading}</h2>
                     <AudioPlayer
+                      chunkId={chunk.id}
                       label={chunk.heading}
                       textEn={chunk.contentEn}
                       textTe={chunk.contentLocalized.te ?? chunk.contentEn}

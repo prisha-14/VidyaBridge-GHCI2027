@@ -16,6 +16,7 @@ import {
 import { ALL_BARRIERS, type BarrierType, type GlossaryTerm, type TeacherReview } from "@/types/domain";
 import { BARRIER_META } from "@/lib/constants/barriers";
 import { useApp } from "@/components/providers/AppProvider";
+import { ContentStudio } from "@/components/teacher/ContentStudio";
 
 interface InsightsData {
   origin: "real_learner" | "demo_persona" | "all";
@@ -36,6 +37,7 @@ interface InsightsData {
 
 export default function TeacherDashboardPage() {
   const { announce } = useApp();
+  const [activeTab, setActiveTab] = useState<"insights" | "studio">("insights");
   const [origin, setOrigin] = useState<"real_learner" | "demo_persona" | "all">("real_learner");
   const [insights, setInsights] = useState<InsightsData | null>(null);
   const [reviews, setReviews] = useState<TeacherReview[]>([]);
@@ -142,29 +144,67 @@ export default function TeacherDashboardPage() {
           </p>
         </div>
 
-        {/* Clean Real vs Demo segmented filter */}
-        <div className="flex flex-wrap gap-1 p-1.5 rounded-2xl shrink-0" style={{ backgroundColor: "var(--vb-surface-muted)" }} role="group" aria-label="Filter classroom view">
-          {[
-            { id: "real_learner", label: `Real Data (${insights?.realConsentedCount ?? 0})` },
-            { id: "demo_persona", label: `Demo Data (${insights?.demoSessionCount ?? 0})` },
-            { id: "all", label: "Combined" },
-          ].map((f) => (
+        {/* Top section switcher: Insights & Review vs Content Studio */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex p-1.5 rounded-2xl shrink-0" style={{ backgroundColor: "var(--vb-surface-muted)" }} role="tablist" aria-label="Teacher dashboard sections">
             <button
-              key={f.id}
               type="button"
-              aria-pressed={origin === f.id}
-              onClick={() => setOrigin(f.id as typeof origin)}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
+              role="tab"
+              aria-selected={activeTab === "insights"}
+              onClick={() => setActiveTab("insights")}
+              className="px-4 py-1.5 rounded-xl text-xs font-heading font-bold cursor-pointer"
               style={{
-                backgroundColor: origin === f.id ? "var(--vb-cobalt-action)" : "transparent",
-                color: origin === f.id ? "#FFFFFF" : "var(--vb-ink-muted)",
+                backgroundColor: activeTab === "insights" ? "var(--vb-surface)" : "transparent",
+                color: activeTab === "insights" ? "var(--vb-primary)" : "var(--vb-ink-muted)",
               }}
             >
-              {f.label}
+              Insights &amp; Review
             </button>
-          ))}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "studio"}
+              onClick={() => setActiveTab("studio")}
+              className="px-4 py-1.5 rounded-xl text-xs font-heading font-bold cursor-pointer"
+              style={{
+                backgroundColor: activeTab === "studio" ? "var(--vb-surface)" : "transparent",
+                color: activeTab === "studio" ? "var(--vb-primary)" : "var(--vb-ink-muted)",
+              }}
+            >
+              Content Studio
+            </button>
+          </div>
+
+          {activeTab === "insights" && (
+            <div className="flex flex-wrap gap-1 p-1.5 rounded-2xl shrink-0" style={{ backgroundColor: "var(--vb-surface-muted)" }} role="group" aria-label="Filter classroom view">
+              {[
+                { id: "real_learner", label: `Real Data (${insights?.realConsentedCount ?? 0})` },
+                { id: "demo_persona", label: `Demo Data (${insights?.demoSessionCount ?? 0})` },
+                { id: "all", label: "Combined" },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={origin === f.id}
+                  onClick={() => setOrigin(f.id as typeof origin)}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
+                  style={{
+                    backgroundColor: origin === f.id ? "var(--vb-cobalt-action)" : "transparent",
+                    color: origin === f.id ? "#FFFFFF" : "var(--vb-ink-muted)",
+                  }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
+
+      {activeTab === "studio" ? (
+        <ContentStudio />
+      ) : (
+        <>
 
       {insights && (
         <>
@@ -446,6 +486,8 @@ export default function TeacherDashboardPage() {
           </table>
         </div>
       </section>
+        </>
+      )}
     </main>
   );
 }

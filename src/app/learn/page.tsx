@@ -12,6 +12,7 @@ import {
   ClipboardCheck,
   Download,
   FileUp,
+  HelpCircle,
   LayoutDashboard,
   Menu,
   MessageSquareText,
@@ -62,6 +63,18 @@ function LearnHubInner() {
 
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [materials, setMaterials] = useState<Array<CourseMaterial & { chunkCount?: number }>>([]);
+  const [publishedStudioItems, setPublishedStudioItems] = useState<
+    Array<{
+      id: string;
+      item_type: string;
+      subject_name: string;
+      title: string;
+      body_en: string;
+      body_te: string;
+      validation_status: string;
+      version: number;
+    }>
+  >([]);
   const [glossary, setGlossary] = useState<GlossaryTerm[]>([]);
   const [dna, setDna] = useState<LearningDnaRecord[]>([]);
   const [sessions, setSessions] = useState<DiagnosticSession[]>([]);
@@ -101,10 +114,11 @@ function LearnHubInner() {
 
       if (navigator.onLine) {
         try {
-          const [lRes, mRes, gRes] = await Promise.all([
+          const [lRes, mRes, gRes, sRes] = await Promise.all([
             fetch("/api/lessons"),
             fetch("/api/materials"),
             fetch("/api/glossary"),
+            fetch("/api/studio?scope=published"),
           ]);
           if (lRes.ok) {
             const ld = (await lRes.json()) as { lessons: Lesson[] };
@@ -117,6 +131,10 @@ function LearnHubInner() {
           if (gRes.ok) {
             const gd = (await gRes.json()) as { terms: GlossaryTerm[] };
             setGlossary(gd.terms);
+          }
+          if (sRes.ok) {
+            const sd = await sRes.json();
+            setPublishedStudioItems(sd.items ?? []);
           }
           if (learnerId) {
             const dnaRes = await fetch(`/api/profile/${learnerId}/dna`);
@@ -234,6 +252,7 @@ function LearnHubInner() {
   const sidebarItems: Array<{ id?: HubTab; href?: string; label: string; icon: typeof BookOpen }> = [
     { id: "lessons", label: "Overview", icon: LayoutDashboard },
     { id: "lessons", label: "My Lessons", icon: BookOpen },
+    { href: "/ask", label: "Ask a Question", icon: HelpCircle },
     { href: "/profile", label: "Learning DNA", icon: Activity },
     { id: "graph", label: "Knowledge Map", icon: Network },
     { href: "/playground", label: "Playground", icon: SlidersHorizontal },
@@ -423,10 +442,13 @@ function LearnHubInner() {
                         ? `${featuredProgress.completed} completed · ${featuredProgress.attempts} session(s)`
                         : "Not started yet · English & తెలుగు"}
                     </p>
-                    <div className="pt-1">
+                    <div className="flex flex-wrap gap-2.5 pt-1">
                       <Link href={`/learn/${featuredLesson.id}`} className="vb-btn-primary">
                         <span>{featuredProgress ? "Continue lesson" : "Start lesson"}</span>
                         <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </Link>
+                      <Link href="/ask" className="vb-btn-secondary">
+                        Try Your Own Question
                       </Link>
                     </div>
                   </div>
@@ -510,6 +532,44 @@ function LearnHubInner() {
                   );
                 })}
               </div>
+
+              {/* Dynamically Published Content Studio Items (Live from Supabase, zero redeploy) */}
+              {publishedStudioItems.length > 0 && (
+                <section className="space-y-3" aria-labelledby="published-studio-heading">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 id="published-studio-heading" className="font-heading font-bold text-lg" style={{ color: "var(--vb-ink)" }}>
+                      Newly Published by Teachers
+                    </h2>
+                    <span className="vb-badge" style={{ backgroundColor: "var(--vb-mint)", color: "var(--vb-success)" }}>
+                      Live updates
+                    </span>
+                  </div>
+                  <div className="grid md:grid-cols-2 gap-4">
+                    {publishedStudioItems.map((si) => (
+                      <article key={si.id} className="vb-card p-5 space-y-2">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          <span className="vb-badge" style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-primary)" }}>
+                            {si.subject_name}
+                          </span>
+                          <span className="text-[11px]" style={{ color: "var(--vb-ink-muted)" }}>
+                            {si.item_type} · v{si.version} · {si.validation_status.replace(/_/g, " ")}
+                          </span>
+                        </div>
+                        <h3 className="font-heading font-bold text-base">{si.title}</h3>
+                        {si.body_en && <p className="text-xs leading-relaxed line-clamp-2" style={{ color: "var(--vb-ink-muted)" }}>{si.body_en}</p>}
+                        {si.body_te && <p className="text-xs font-telugu line-clamp-2" lang="te" style={{ color: "var(--vb-primary)" }}>{si.body_te}</p>}
+                        <Link
+                          href={`/ask?q=${encodeURIComponent(si.body_te || si.body_en || si.title)}`}
+                          className="inline-flex items-center gap-1 text-xs font-heading font-semibold pt-1"
+                          style={{ color: "var(--vb-primary)" }}
+                        >
+                          Try this question <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                        </Link>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              )}
 
               {/* Compact collapsible offline download manager */}
               <OfflineManagerCard

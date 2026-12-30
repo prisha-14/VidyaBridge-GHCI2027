@@ -329,6 +329,14 @@ function CompareDemoInner() {
           <p className="text-[16px]" style={{ color: "var(--vb-ink-muted)" }}>
             Four simulated student journeys evaluated live by our adaptive questioning model.
           </p>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-heading font-semibold pt-0.5">
+            <Link href="/ask" className="inline-flex items-center gap-1 underline" style={{ color: "var(--vb-primary)" }}>
+              Try Your Own Question <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </Link>
+            <Link href="/ask?demo=live" className="inline-flex items-center gap-1 underline" style={{ color: "var(--vb-ink-muted)" }}>
+              Build a Lesson Live <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
 
         {/* Clean 3-mode segmented switcher */}

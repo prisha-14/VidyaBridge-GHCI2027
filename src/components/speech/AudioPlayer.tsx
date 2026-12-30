@@ -15,7 +15,10 @@ import {
 import { getCachedAudio, saveCachedAudio } from "@/lib/offline/db";
 import {
   clearIfOwner,
+  createActiveAbortController,
+  fetchTtsDeduplicated,
   loadNarrationPrefs,
+  lookupCuratedAudio,
   registerActivePlayer,
   saveNarrationPrefs,
   setActiveAudioElement,
@@ -34,20 +37,22 @@ import {
 } from "@/lib/speech/voices";
 
 export interface AudioPlayerProps {
-  /** Text mapped by language; falls back gracefully to whichever text is provided. */
   textEn?: string;
   textTe?: string;
   textMixed?: string;
+  /** Optional curated chunk id for zero-latency CDN manifest lookup. */
+  chunkId?: string;
   label?: string;
   defaultLanguage?: NarrationLang;
   allowExplainMode?: boolean;
   allowHints?: boolean;
   isPrivateContent?: boolean;
   consentToProcess?: boolean;
-  /** Optional pre-generated static audio URL per language for zero-latency playback. */
   staticUrls?: Partial<Record<NarrationLang, string>>;
   compact?: boolean;
 }
+
+type LatencyKind = "warm_cache" | "curated_cdn" | "dynamic_progressive" | "device";
 
 function fmtTime(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return "0:00";
@@ -60,6 +65,7 @@ export function AudioPlayer({
   textEn,
   textTe,
   textMixed,
+  chunkId,
   label = "Listen",
   defaultLanguage,
   allowExplainMode = true,
@@ -73,6 +79,8 @@ export function AudioPlayer({
   const ownerIdRef = useRef(ownerId);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const urlRef = useRef<string | null>(null);
+  const sessionTokenRef = useRef(0);
+  const playStartTsRef = useRef<number | null>(null);
 
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [language, setLanguage] = useState<NarrationLang>(defaultLanguage ?? "te-en");
@@ -85,8 +93,11 @@ export function AudioPlayer({
   const [status, setStatus] = useState<"idle" | "loading" | "playing" | "paused" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sourceTag, setSourceTag] = useState<"saved" | "neural" | "device" | null>(null);
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
+  const [latencyKind, setLatencyKind] = useState<LatencyKind | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [activeSentenceIdx, setActiveSentenceIdx] = useState(-1);
   const [isOfflineSaved, setIsOfflineSaved] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [scriptText, setScriptText] = useState<string | null>(null);
@@ -104,15 +115,22 @@ export function AudioPlayer({
     });
   }, [allowExplainMode, allowHints, defaultLanguage]);
 
-  const persist = (patch: Partial<{ language: NarrationLang; voiceId: string; speed: PlaybackSpeed; mode: NarrationMode; captionsEnabled: boolean }>) => {
-    const next = {
+  const persist = (
+    patch: Partial<{
+      language: NarrationLang;
+      voiceId: string;
+      speed: PlaybackSpeed;
+      mode: NarrationMode;
+      captionsEnabled: boolean;
+    }>
+  ) => {
+    saveNarrationPrefs({
       language: patch.language ?? language,
       voiceId: patch.voiceId ?? voiceId,
       speed: patch.speed ?? speed,
       mode: patch.mode ?? mode,
       captionsEnabled: patch.captionsEnabled ?? captionsOn,
-    };
-    saveNarrationPrefs(next);
+    });
   };
 
   const activeRawText = useMemo(() => {
@@ -139,145 +157,142 @@ export function AudioPlayer({
     [language, mode, spokenText, voiceId]
   );
 
+  const sentences = useMemo(
+    () => splitIntoSentences(scriptText ?? activeRawText),
+    [activeRawText, scriptText]
+  );
+
   useEffect(() => {
     if (!prefsLoaded) return;
     let cancelled = false;
-    void getCachedAudio(cacheKey).then((hit) => {
-      if (!cancelled) setIsOfflineSaved(Boolean(hit));
-    });
+    void getCachedAudio(cacheKey)
+      .then((hit) => {
+        if (!cancelled) setIsOfflineSaved(Boolean(hit));
+      })
+      .catch(() => {
+        if (!cancelled) setIsOfflineSaved(false);
+      });
     return () => {
       cancelled = true;
     };
   }, [cacheKey, prefsLoaded]);
 
   useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.playbackRate = speed;
-    }
+    if (audioRef.current) audioRef.current.playbackRate = speed;
   }, [speed]);
 
+  // Cancel active narration if this player unmounts (e.g., changing lessons/routes)
+  useEffect(() => {
+    const id = ownerIdRef.current;
+    const tokRef = sessionTokenRef;
+    return () => {
+      tokRef.current++;
+      clearIfOwner(id);
+    };
+  }, []);
+
   const resetPlaybackUi = useCallback(() => {
+    sessionTokenRef.current++;
     setStatus("idle");
     setCurrentTime(0);
+    setActiveSentenceIdx(-1);
     setPreviewingVoice(null);
   }, []);
 
-  const attachAndPlay = useCallback(
-    (buf: ArrayBuffer, mimeType: string, src: "saved" | "neural", startPlaying = true) => {
-      const ownerId = ownerIdRef.current;
-      registerActivePlayer(ownerId, resetPlaybackUi);
-      const blob = new Blob([buf], { type: mimeType });
-      const url = URL.createObjectURL(blob);
-      urlRef.current = url;
+  /** Fire-and-forget persistence — NEVER blocks playback startup! */
+  const persistOfflineBackground = useCallback(
+    (buf: ArrayBuffer, mimeType: string, key = cacheKey, text = activeRawText) => {
+      if (isPrivateContent) return; // Never publicly cache private uploaded content
+      // Copy buffer cleanly before detached transfer
+      const copy = buf.slice(0);
+      void saveCachedAudio({
+        cacheKey: key,
+        mimeType,
+        audioData: copy,
+        bytes: copy.byteLength,
+        language,
+        voiceId,
+        mode,
+        label,
+        text,
+        createdAt: new Date().toISOString(),
+      })
+        .then(() => {
+          // Only display Offline Ready AFTER persistence genuinely succeeds
+          if (key === cacheKey) setIsOfflineSaved(true);
+        })
+        .catch(() => {
+          if (key === cacheKey) setIsOfflineSaved(false);
+        });
+    },
+    [activeRawText, cacheKey, isPrivateContent, label, language, mode, voiceId]
+  );
 
-      const audio = new Audio(url);
+  const playElement = useCallback(
+    (
+      srcUrl: string,
+      isObjectUrl: boolean,
+      tag: "saved" | "neural",
+      kind: LatencyKind,
+      onEnded?: () => void
+    ): HTMLAudioElement => {
+      const id = ownerIdRef.current;
+      registerActivePlayer(id, resetPlaybackUi);
+      if (isObjectUrl) urlRef.current = srcUrl;
+      else urlRef.current = null;
+
+      const audio = new Audio(srcUrl);
+      audio.preload = "auto";
       audio.playbackRate = speed;
       audioRef.current = audio;
-      setActiveAudioElement(audio, url);
-      setSourceTag(src);
+      setActiveAudioElement(audio, isObjectUrl ? srcUrl : null);
+      setSourceTag(tag);
 
       audio.onloadedmetadata = () => setDuration(audio.duration || 0);
-      audio.ontimeupdate = () => setCurrentTime(audio.currentTime || 0);
-      audio.onplay = () => setStatus("playing");
+      audio.ontimeupdate = () => {
+        setCurrentTime(audio.currentTime || 0);
+        if (!onEnded && audio.duration > 0 && sentences.length > 0) {
+          const ratio = Math.min(0.999, Math.max(0, audio.currentTime / audio.duration));
+          setActiveSentenceIdx(Math.floor(ratio * sentences.length));
+        }
+      };
+      audio.onplaying = () => {
+        setStatus("playing");
+        if (playStartTsRef.current !== null) {
+          const elapsed = Math.round(performance.now() - playStartTsRef.current);
+          setLatencyMs(elapsed);
+          setLatencyKind(kind);
+          playStartTsRef.current = null;
+        }
+      };
       audio.onpause = () => {
         if (!audio.ended && audioRef.current === audio) setStatus("paused");
       };
       audio.onended = () => {
-        setStatus("idle");
-        setCurrentTime(audio.duration || 0);
-        clearIfOwner(ownerId);
+        if (onEnded) {
+          onEnded();
+        } else {
+          setStatus("idle");
+          setCurrentTime(audio.duration || 0);
+          setActiveSentenceIdx(-1);
+          clearIfOwner(id);
+        }
       };
       audio.onerror = () => {
         setStatus("error");
         setErrorMsg("Audio is temporarily unavailable. You can continue with captions or try again.");
       };
-
-      if (startPlaying) {
-        void audio.play().catch(() => {
-          setStatus("paused");
-        });
-      }
-    },
-    [resetPlaybackUi, speed]
-  );
-
-  const fetchAudioBuffer = useCallback(async (): Promise<{ buf: ArrayBuffer; mimeType: string; from: "saved" | "neural" } | null> => {
-    // Priority 1a: Static pre-generated audio
-    const staticUrl = staticUrls?.[language];
-    if (staticUrl && mode === "read_aloud" && voiceId === DEFAULT_VOICE_ID) {
-      try {
-        const sRes = await fetch(staticUrl);
-        if (sRes.ok) {
-          return {
-            buf: await sRes.arrayBuffer(),
-            mimeType: sRes.headers.get("content-type") ?? "audio/wav",
-            from: "saved",
-          };
-        }
-      } catch {
-        // continue
-      }
-    }
-
-    // Priority 1b: IndexedDB cache
-    const cached = await getCachedAudio(cacheKey);
-    if (cached) {
-      setIsOfflineSaved(true);
-      setScriptText(cached.text);
-      return { buf: cached.audioData, mimeType: cached.mimeType, from: "saved" };
-    }
-
-    // Priority 2: Cloud neural TTS
-    if (typeof navigator === "undefined" || navigator.onLine) {
-      const res = await fetch("/api/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: activeRawText,
-          language,
-          voiceId,
-          mode,
-          allowHints,
-          isPrivateContent,
-          consentToProcess,
-        }),
+      void audio.play().catch(() => {
+        setStatus("paused");
       });
-      if (!res.ok) {
-        throw new Error("cloud_unavailable");
-      }
-      const scriptHdr = res.headers.get("X-TTS-Script");
-      if (scriptHdr) {
-        try {
-          setScriptText(decodeURIComponent(scriptHdr));
-        } catch {
-          // ignore
-        }
-      }
-      const mimeType = res.headers.get("content-type") ?? "audio/wav";
-      const buf = await res.arrayBuffer();
-      await saveCachedAudio({
-        cacheKey,
-        mimeType,
-        audioData: buf,
-        bytes: buf.byteLength,
-        language,
-        voiceId,
-        mode,
-        label,
-        text: activeRawText,
-        createdAt: new Date().toISOString(),
-      }).catch(() => {});
-      setIsOfflineSaved(true);
-      return { buf, mimeType, from: "neural" };
-    }
-
-    return null;
-  }, [activeRawText, allowHints, cacheKey, consentToProcess, isPrivateContent, label, language, mode, staticUrls, voiceId]);
+      return audio;
+    },
+    [resetPlaybackUi, sentences.length, speed]
+  );
 
   const tryBrowserFallback = useCallback((): boolean => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
     const voices = window.speechSynthesis.getVoices();
-    // Strict guard: NEVER read Telugu with an English-only voice!
     const match =
       language === "en-IN"
         ? voices.find((v) => v.lang.toLowerCase().replace("_", "-").startsWith("en-in")) ??
@@ -291,7 +306,14 @@ export function AudioPlayer({
     utter.voice = match;
     utter.rate = speed;
     setSourceTag("device");
-    utter.onstart = () => setStatus("playing");
+    utter.onstart = () => {
+      setStatus("playing");
+      if (playStartTsRef.current !== null) {
+        setLatencyMs(Math.round(performance.now() - playStartTsRef.current));
+        setLatencyKind("device");
+        playStartTsRef.current = null;
+      }
+    };
     utter.onend = () => {
       setStatus("idle");
       clearIfOwner(ownerIdRef.current);
@@ -304,15 +326,96 @@ export function AudioPlayer({
     return true;
   }, [language, resetPlaybackUi, speed, spokenText]);
 
+  /**
+   * Progressive sentence-by-sentence playback for dynamic/un-cached content:
+   * Starts playing Sentence 1 immediately (~1.5–2.5s!) while pre-fetching Sentences 2..N.
+   */
+  const playDynamicProgressive = useCallback(
+    async (myToken: number, signal: AbortSignal) => {
+      const list = splitIntoSentences(activeRawText);
+      const chunks =
+        mode === "explain_naturally" || list.length <= 1
+          ? [activeRawText]
+          : list.slice(0, 6);
+
+      const getChunkAudio = async (idx: number) => {
+        const txt = chunks[idx];
+        const norm = normalizeForSpeech(txt, language);
+        const cKey = buildTtsCacheKey({
+          text: norm,
+          language,
+          voiceId,
+          mode,
+          model: TTS_PRIMARY_MODEL,
+          version: TTS_CONTENT_VERSION,
+        });
+        const hit = await getCachedAudio(cKey);
+        if (hit) return { buf: hit.audioData, mimeType: hit.mimeType, fromCache: true };
+        const fetched = await fetchTtsDeduplicated({
+          dedupeKey: cKey,
+          text: txt,
+          language,
+          voiceId,
+          mode,
+          allowHints,
+          isPrivateContent,
+          consentToProcess,
+          signal,
+        });
+        // Persist in background without blocking playback!
+        persistOfflineBackground(fetched.buf, fetched.mimeType, cKey, txt);
+        if (fetched.scriptUsed && idx === 0 && chunks.length === 1) {
+          setScriptText(fetched.scriptUsed);
+        }
+        return { buf: fetched.buf, mimeType: fetched.mimeType, fromCache: false };
+      };
+
+      const playIdx = async (idx: number, prefetched?: Promise<{ buf: ArrayBuffer; mimeType: string; fromCache: boolean }>) => {
+        if (sessionTokenRef.current !== myToken || signal.aborted) return;
+        const current = await (prefetched ?? getChunkAudio(idx));
+        if (sessionTokenRef.current !== myToken || signal.aborted) return;
+
+        // Immediately kick off pre-fetching the NEXT sentence while this one plays!
+        const nextPromise = idx + 1 < chunks.length ? getChunkAudio(idx + 1).catch(() => null) : null;
+        const blobUrl = URL.createObjectURL(new Blob([current.buf], { type: current.mimeType }));
+        setActiveSentenceIdx(idx);
+
+        playElement(
+          blobUrl,
+          true,
+          current.fromCache ? "saved" : "neural",
+          current.fromCache ? "warm_cache" : "dynamic_progressive",
+          nextPromise
+            ? () => {
+                void nextPromise.then((nextData) => {
+                  if (!nextData || sessionTokenRef.current !== myToken || signal.aborted) {
+                    setStatus("idle");
+                    setActiveSentenceIdx(-1);
+                    clearIfOwner(ownerIdRef.current);
+                    return;
+                  }
+                  void playIdx(idx + 1, Promise.resolve(nextData));
+                });
+              }
+            : undefined
+        );
+      };
+
+      await playIdx(0);
+    },
+    [activeRawText, allowHints, consentToProcess, isPrivateContent, language, mode, persistOfflineBackground, playElement, voiceId]
+  );
+
   const handlePlayPause = async () => {
     setErrorMsg(null);
     if (status === "playing" && audioRef.current) {
       audioRef.current.pause();
       return;
     }
-    if (status === "paused" && audioRef.current && urlRef.current) {
+    if (status === "paused" && audioRef.current) {
       registerActivePlayer(ownerIdRef.current, resetPlaybackUi);
       setActiveAudioElement(audioRef.current, urlRef.current);
+      playStartTsRef.current = performance.now();
       await audioRef.current.play().catch(() => {});
       return;
     }
@@ -323,17 +426,56 @@ export function AudioPlayer({
     }
 
     stopAllNarration();
+    const myToken = ++sessionTokenRef.current;
+    const abortCtrl = createActiveAbortController();
+    playStartTsRef.current = performance.now();
     setStatus("loading");
+
     try {
-      const result = await fetchAudioBuffer();
-      if (result) {
-        attachAndPlay(result.buf, result.mimeType, result.from, true);
+      // Priority 1: Local IndexedDB cache (zero network!)
+      if (!isPrivateContent) {
+        const cached = await getCachedAudio(cacheKey);
+        if (sessionTokenRef.current !== myToken) return;
+        if (cached) {
+          setIsOfflineSaved(true);
+          const url = URL.createObjectURL(new Blob([cached.audioData], { type: cached.mimeType }));
+          playElement(url, true, "saved", "warm_cache");
+          return;
+        }
+      }
+
+      // Priority 2: Direct cacheable static URL (explicit prop OR curated versioned manifest)
+      if (!isPrivateContent && mode === "read_aloud" && voiceId === DEFAULT_VOICE_ID) {
+        const explicitUrl = staticUrls?.[language];
+        const curated = explicitUrl ? { url: explicitUrl } : await lookupCuratedAudio(cacheKey, chunkId, language);
+        if (sessionTokenRef.current !== myToken) return;
+        if (curated?.url) {
+          // Stream directly from CDN immediately — NEVER block on IndexedDB write!
+          playElement(curated.url, false, "saved", "curated_cdn");
+          // Warm IndexedDB in background for offline playback later
+          void fetch(curated.url)
+            .then((r) => (r.ok ? Promise.all([r.arrayBuffer(), r.headers.get("content-type") ?? "audio/wav"]) : null))
+            .then((res) => {
+              if (res) persistOfflineBackground(res[0], res[1]);
+            })
+            .catch(() => {});
+          return;
+        }
+      }
+
+      // Priority 3: Progressive sentence-level cloud neural TTS
+      if (typeof navigator === "undefined" || navigator.onLine) {
+        await playDynamicProgressive(myToken, abortCtrl.signal);
         return;
       }
+
+      // Priority 4: Compatible device voice fallback (strict Telugu guard)
       if (tryBrowserFallback()) return;
       setStatus("error");
       setErrorMsg("Audio is temporarily unavailable. You can continue with captions or try again.");
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") return;
+      if (sessionTokenRef.current !== myToken) return;
       if (tryBrowserFallback()) return;
       setStatus("error");
       setErrorMsg("Audio is temporarily unavailable. You can continue with captions or try again.");
@@ -345,6 +487,7 @@ export function AudioPlayer({
       audioRef.current.currentTime = 0;
       setCurrentTime(0);
       if (status !== "playing") {
+        playStartTsRef.current = performance.now();
         void audioRef.current.play().catch(() => {});
       }
     } else {
@@ -359,57 +502,100 @@ export function AudioPlayer({
   };
 
   const handleDownloadOffline = async () => {
+    if (isPrivateContent) {
+      setErrorMsg("Private uploaded content is not saved to shared offline audio cache.");
+      return;
+    }
     setDownloading(true);
     setErrorMsg(null);
     try {
-      const result = await fetchAudioBuffer();
-      if (!result) {
-        setErrorMsg("Audio is temporarily unavailable. You can continue with captions or try again.");
+      const existing = await getCachedAudio(cacheKey);
+      if (existing) {
+        setIsOfflineSaved(true);
+        return;
       }
+      // Prefer curated static asset when available (zero TTS API cost!)
+      const curated =
+        mode === "read_aloud" && voiceId === DEFAULT_VOICE_ID
+          ? await lookupCuratedAudio(cacheKey, chunkId, language)
+          : null;
+      if (curated?.url) {
+        const res = await fetch(curated.url);
+        if (!res.ok) throw new Error("download_failed");
+        const buf = await res.arrayBuffer();
+        const mimeType = res.headers.get("content-type") ?? "audio/wav";
+        await saveCachedAudio({
+          cacheKey,
+          mimeType,
+          audioData: buf,
+          bytes: buf.byteLength,
+          language,
+          voiceId,
+          mode,
+          label,
+          text: activeRawText,
+          createdAt: new Date().toISOString(),
+        });
+        setIsOfflineSaved(true);
+        return;
+      }
+      const fetched = await fetchTtsDeduplicated({
+        dedupeKey: cacheKey,
+        text: activeRawText,
+        language,
+        voiceId,
+        mode,
+        allowHints,
+        isPrivateContent,
+        consentToProcess,
+      });
+      await saveCachedAudio({
+        cacheKey,
+        mimeType: fetched.mimeType,
+        audioData: fetched.buf,
+        bytes: fetched.buf.byteLength,
+        language,
+        voiceId,
+        mode,
+        label,
+        text: activeRawText,
+        createdAt: new Date().toISOString(),
+      });
+      setIsOfflineSaved(true);
     } catch {
+      setIsOfflineSaved(false);
       setErrorMsg("Audio is temporarily unavailable. You can continue with captions or try again.");
     } finally {
       setDownloading(false);
     }
   };
 
-  const handlePreviewVoice = async (previewUrl: string, id: string) => {
+  const handlePreviewVoice = (previewUrl: string, id: string) => {
     stopAllNarration();
     setPreviewingVoice(id);
-    try {
-      const res = await fetch(previewUrl);
-      if (!res.ok) return;
-      const buf = await res.arrayBuffer();
-      attachAndPlay(buf, res.headers.get("content-type") ?? "audio/wav", "saved", true);
-    } finally {
-      setTimeout(() => setPreviewingVoice(null), 500);
-    }
+    playStartTsRef.current = performance.now();
+    playElement(previewUrl, false, "saved", "curated_cdn", () => {
+      setStatus("idle");
+      setPreviewingVoice(null);
+      clearIfOwner(ownerIdRef.current);
+    });
   };
-
-  const sentences = useMemo(
-    () => splitIntoSentences(scriptText ?? activeRawText),
-    [activeRawText, scriptText]
-  );
-
-  // Proportional sentence highlighting during playback
-  const activeSentenceIdx = useMemo(() => {
-    if (status !== "playing" && status !== "paused") return -1;
-    if (!duration || sentences.length === 0) return 0;
-    const ratio = Math.min(0.999, Math.max(0, currentTime / duration));
-    return Math.floor(ratio * sentences.length);
-  }, [currentTime, duration, sentences.length, status]);
 
   const activeVoice = NARRATOR_VOICES.find((v) => v.id === voiceId) ?? NARRATOR_VOICES[0];
 
   return (
     <div
+      data-audio-player="true"
+      data-latency-ms={latencyMs ?? undefined}
+      data-latency-kind={latencyKind ?? undefined}
+      data-offline-saved={String(isOfflineSaved)}
       className={`rounded-2xl space-y-3 ${compact ? "p-3" : "p-4 sm:p-5"}`}
       style={{
         backgroundColor: "var(--vb-lavender)",
         border: "1px solid color-mix(in srgb, var(--vb-primary) 18%, transparent)",
       }}
     >
-      {/* Top control strip */}
+      {/* Top controls */}
       <div className="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
@@ -440,7 +626,6 @@ export function AudioPlayer({
           <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
 
-        {/* Seek bar + time */}
         <div className="flex-1 min-w-[140px] flex items-center gap-2.5">
           <input
             type="range"
@@ -458,7 +643,6 @@ export function AudioPlayer({
           </span>
         </div>
 
-        {/* Utility icons */}
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -478,26 +662,28 @@ export function AudioPlayer({
             <Subtitles className="w-4 h-4" aria-hidden="true" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => void handleDownloadOffline()}
-            disabled={downloading}
-            aria-label={isOfflineSaved ? "Saved for offline listening" : "Download narration for offline listening"}
-            title={isOfflineSaved ? "Saved offline" : "Download for offline"}
-            className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer"
-            style={{
-              backgroundColor: isOfflineSaved ? "var(--vb-mint)" : "var(--vb-surface)",
-              color: isOfflineSaved ? "var(--vb-success)" : "var(--vb-ink-muted)",
-            }}
-          >
-            {downloading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-            ) : isOfflineSaved ? (
-              <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-            ) : (
-              <Download className="w-4 h-4" aria-hidden="true" />
-            )}
-          </button>
+          {!isPrivateContent && (
+            <button
+              type="button"
+              onClick={() => void handleDownloadOffline()}
+              disabled={downloading}
+              aria-label={isOfflineSaved ? "Saved for offline listening" : "Download narration for offline listening"}
+              title={isOfflineSaved ? "Offline ready" : "Download for offline"}
+              className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer"
+              style={{
+                backgroundColor: isOfflineSaved ? "var(--vb-mint)" : "var(--vb-surface)",
+                color: isOfflineSaved ? "var(--vb-success)" : "var(--vb-ink-muted)",
+              }}
+            >
+              {downloading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : isOfflineSaved ? (
+                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Download className="w-4 h-4" aria-hidden="true" />
+              )}
+            </button>
+          )}
 
           <button
             type="button"
@@ -515,7 +701,7 @@ export function AudioPlayer({
         </div>
       </div>
 
-      {/* Inline quick language & status row */}
+      {/* Quick language + subtle status */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Narration language">
           {(
@@ -531,9 +717,12 @@ export function AudioPlayer({
               aria-pressed={language === code}
               onClick={() => {
                 stopAllNarration();
+                sessionTokenRef.current++;
                 setStatus("idle");
                 setCurrentTime(0);
                 setDuration(0);
+                setActiveSentenceIdx(-1);
+                setLatencyMs(null);
                 setLanguage(code);
                 persist({ language: code });
               }}
@@ -552,13 +741,13 @@ export function AudioPlayer({
         <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: "var(--vb-ink-muted)" }}>
           <Volume2 className="w-3.5 h-3.5" style={{ color: "var(--vb-primary)" }} aria-hidden="true" />
           {activeVoice.label.split(" ")[0]} · {speed}x
-          {sourceTag === "saved" && " · Offline ready"}
+          {sourceTag === "saved" && (isOfflineSaved ? " · Offline ready" : " · Pre-generated")}
           {sourceTag === "neural" && " · Neural HD"}
           {sourceTag === "device" && " · Device voice"}
         </span>
       </div>
 
-      {/* Expanded Voice, Speed & Mode Drawer */}
+      {/* Expanded Settings */}
       {settingsOpen && (
         <div className="rounded-xl p-3.5 space-y-3 text-xs" style={{ backgroundColor: "var(--vb-surface)" }}>
           {allowExplainMode && allowHints && (
@@ -649,7 +838,7 @@ export function AudioPlayer({
                     </button>
                     <button
                       type="button"
-                      onClick={() => void handlePreviewVoice(v.previewUrl, v.id)}
+                      onClick={() => handlePreviewVoice(v.previewUrl, v.id)}
                       aria-label={`Preview ${v.label}`}
                       className="px-2 py-1 rounded-lg text-[10px] font-heading font-semibold cursor-pointer shrink-0"
                       style={{ backgroundColor: "var(--vb-surface)", color: "var(--vb-primary)" }}
@@ -664,7 +853,6 @@ export function AudioPlayer({
         </div>
       )}
 
-      {/* Error fallback (calm, non-alarming + Retry button) */}
       {status === "error" && errorMsg && (
         <div
           role="status"
@@ -683,7 +871,6 @@ export function AudioPlayer({
         </div>
       )}
 
-      {/* Captions with sentence highlight (estimated timing) */}
       {captionsOn && !compact && sentences.length > 0 && (
         <div
           className="rounded-xl px-3.5 py-2.5 text-xs leading-relaxed"

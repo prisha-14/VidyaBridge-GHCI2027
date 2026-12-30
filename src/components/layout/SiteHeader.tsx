@@ -269,6 +269,14 @@ export function SiteHeader() {
             );
           })}
           <Link
+            href="/ask"
+            onClick={() => setMobileOpen(false)}
+            className="px-3.5 py-2.5 rounded-xl text-base font-medium"
+            style={{ color: "var(--vb-primary)" }}
+          >
+            Try Your Own Question
+          </Link>
+          <Link
             href="/profile"
             onClick={() => setMobileOpen(false)}
             className="px-3.5 py-2.5 rounded-xl text-base font-medium"

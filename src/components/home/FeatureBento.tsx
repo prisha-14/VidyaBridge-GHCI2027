@@ -24,10 +24,15 @@ export function FeatureBento() {
             Built for how students actually think.
           </h2>
         </div>
-        <Link href="/learn" className="vb-btn-ghost shrink-0">
-          Open Learning Hub
-          <ArrowRight className="w-4 h-4" aria-hidden="true" />
-        </Link>
+        <div className="flex flex-wrap gap-3 shrink-0">
+          <Link href="/ask" className="vb-btn-primary">
+            Try Your Own Question
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </Link>
+          <Link href="/learn" className="vb-btn-ghost">
+            Open Learning Hub
+          </Link>
+        </div>
       </div>
 
       {/* Asymmetric Bento Grid */}

@@ -65,10 +65,19 @@ export default function HomePage() {
                 <span>Try the interactive demo</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Link>
-              <Link href="/learn" className="vb-btn-ghost text-[16px]">
+              <Link href="/ask" className="vb-btn-secondary text-[15px] px-5 min-h-[52px]">
+                Try Your Own Question
+              </Link>
+              <Link href="/learn" className="vb-btn-ghost text-[15px]">
                 Start learning
               </Link>
             </div>
+            <p className="text-xs font-medium" style={{ color: "var(--vb-ink-muted)" }}>
+              Want to test Telugu/English extensibility?{" "}
+              <Link href="/ask?demo=live" className="underline font-semibold" style={{ color: "var(--vb-primary)" }}>
+                Build a Lesson Live →
+              </Link>
+            </p>
           </div>
 
           <div className="lg:col-span-6 min-w-0">

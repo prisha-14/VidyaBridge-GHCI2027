@@ -1,0 +1,114 @@
+{
+  "version": "v1",
+  "voiceId": "te-in-tutor-1",
+  "entries": {
+    "tts_ecefd3261313eb57": {
+      "cacheKey": "tts_ecefd3261313eb57",
+      "chunkId": "chk_5_1_forces",
+      "language": "en-IN",
+      "voiceId": "te-in-tutor-1",
+      "model": "gemini-3.8-flash-lite-tts",
+      "version": "v1",
+      "url": "/audio/curated/v1/chk_5_1_forces-en-IN.wav",
+      "bytes": 1407920,
+      "durationSec": 29.17,
+      "generatedAt": "2026-12-30T12:39:33.493Z"
+    },
+    "tts_ff4b357d5c0a0b7f": {
+      "cacheKey": "tts_ff4b357d5c0a0b7f",
+      "chunkId": "chk_5_1_forces",
+      "language": "te-IN",
+      "voiceId": "te-in-tutor-1",
+      "model": "gemini-3.8-flash-lite-tts",
+      "version": "v1",
+      "url": "/audio/curated/v1/chk_5_1_forces-te-IN.wav",
+      "bytes": 1464080,
+      "durationSec": 30.34,
+      "generatedAt": "2026-12-30T12:39:42.105Z"
+    },
+    "tts_106201d04c720cb0": {
+      "cacheKey": "tts_106201d04c720cb0",
+      "chunkId": "chk_5_1_forces",
+      "language": "te-en",
+      "voiceId": "te-in-tutor-1",
+      "model": "gemini-3.8-flash-lite-tts",
+      "version": "v1",
+      "url": "/audio/curated/v1/chk_5_1_forces-te-en.wav",
+      "bytes": 3062000,
+      "durationSec": 63.63,
+      "generatedAt": "2026-12-30T12:39:53.533Z"
+    },
+    "tts_a53ec6be19838a87": {
+      "cacheKey": "tts_a53ec6be19838a87",
+      "chunkId": "chk_5_2_inertia",
+      "language": "en-IN",
+      "voiceId": "te-in-tutor-1",
+      "model": "gemini-3.8-flash-lite-tts",
+      "version": "v1",
+      "url": "/audio/curated/v1/chk_5_2_inertia-en-IN.wav",
+      "bytes": 1273520,
+      "durationSec": 26.37,
+      "generatedAt": "2026-12-30T12:40:01.231Z"
+    },
+    "tts_ae4a05cfe5523a39": {
+      "cacheKey": "tts_ae4a05cfe5523a39",
+      "chunkId": "chk_5_2_inertia",
+      "language": "te-IN",
+      "voiceId": "te-in-tutor-1",
+      "model": "gemini-3.8-flash-lite-tts",
+      "version": "v1",
+      "url": "/audio/curated/v1/chk_5_2_inertia-te-IN.wav",
+      "bytes": 1284080,
+      "durationSec": 26.59,
+      "generatedAt": "2026-12-30T12:40:08.851Z"
+    },
+    "tts_0b7f1a5af15f2515": {
+      "cacheKey": "tts_0b7f1a5af15f2515",
+      "chunkId": "chk_5_3_friction",
+      "language": "te-IN",
+      "voiceId": "te-in-tutor-1",
+      "model": "gemini-3.8-flash-lite-tts",
+      "version": "v1",
+      "url": "/audio/curated/v1/chk_5_3_friction-te-IN.wav",
+      "bytes": 1467920,
+      "durationSec": 30.42,
+      "generatedAt": "2026-12-30T12:40:33.952Z"
+    },
+    "tts_e772fdbeab792b52": {
+      "cacheKey": "tts_e772fdbeab792b52",
+      "chunkId": "chk_5_3_friction",
+      "language": "te-en",
+      "voiceId": "te-in-tutor-1",
+      "model": "gemini-3.8-flash-lite-tts",
+      "version": "v1",
+      "url": "/audio/curated/v1/chk_5_3_friction-te-en.wav",
+      "bytes": 2971280,
+      "durationSec": 61.74,
+      "generatedAt": "2026-12-30T12:40:45.611Z"
+    },
+    "tts_2dcc6dc0c65b3d67": {
+      "cacheKey": "tts_2dcc6dc0c65b3d67",
+      "chunkId": "chk_5_7_fbd",
+      "language": "te-IN",
+      "voiceId": "te-in-tutor-1",
+      "model": "gemini-3.8-flash-lite-tts",
+      "version": "v1",
+      "url": "/audio/curated/v1/chk_5_7_fbd-te-IN.wav",
+      "bytes": 1430480,
+      "durationSec": 29.64,
+      "generatedAt": "2026-12-30T12:40:56.811Z"
+    },
+    "tts_9bc6d03f25487211": {
+      "cacheKey": "tts_9bc6d03f25487211",
+      "chunkId": "chk_5_5_third_law",
+      "language": "te-IN",
+      "voiceId": "te-in-tutor-1",
+      "model": "gemini-3.8-flash-lite-tts",
+      "version": "v1",
+      "url": "/audio/curated/v1/chk_5_5_third_law-te-IN.wav",
+      "bytes": 945680,
+      "durationSec": 19.54,
+      "generatedAt": "2026-12-30T12:41:10.170Z"
+    }
+  }
+}
