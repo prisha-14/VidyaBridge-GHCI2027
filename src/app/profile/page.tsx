@@ -66,6 +66,15 @@ export default function ProfileDnaPage() {
   const [challengedIds, setChallengedIds] = useState<Set<string>>(new Set());
   const [readiness, setReadiness] = useState<ReadinessState | null>(null);
   const [crossSubjectCount, setCrossSubjectCount] = useState(0);
+  const [continueData, setContinueData] = useState<{
+    recommendedNextConcept: string;
+    misunderstoodTerms: Array<{ en: string; te: string }>;
+    revisionQueue: Array<{ id: string; stage: string; conceptLabel: string; subjectName: string; dueAt: string; isDueNow: boolean; status: string; promptEn: string; expectedUnit: string }>;
+    recentQuestions: Array<{ id: string; subject: string; topic: string; questionText: string; status: string; reassessmentPassed: boolean | null }>;
+    independentProgress: { immediateReassessment: { passed: number; total: number }; longTermRetention: { passed: number; total: number } };
+  } | null>(null);
+  const [retentionInputs, setRetentionInputs] = useState<Record<string, string>>({});
+  const [retentionFeedback, setRetentionFeedback] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!learner) return;
@@ -73,8 +82,19 @@ export default function ProfileDnaPage() {
     Promise.all([
       fetch(`/api/profile/${learner.id}/dna`).then((r) => (r.ok ? r.json() : null)),
       fetch(`/api/profile/${learner.id}/readiness`).then((r) => (r.ok ? r.json() : null)),
+      fetch(`/api/profile/${learner.id}/continue`).then((r) => (r.ok ? r.json() : null)),
     ])
-      .then(([d, rr]: [{ dna?: LearningDnaRecord[]; sessions?: HydratedSession[] } | null, { readiness?: ReadinessState; conceptEvidence?: unknown[] } | null]) => {
+      .then(([d, rr, cont]: [
+        { dna?: LearningDnaRecord[]; sessions?: HydratedSession[] } | null,
+        { readiness?: ReadinessState; conceptEvidence?: unknown[] } | null,
+        {
+          recommendedNextConcept: string;
+          misunderstoodTerms: Array<{ en: string; te: string }>;
+          revisionQueue: Array<{ id: string; stage: string; conceptLabel: string; subjectName: string; dueAt: string; isDueNow: boolean; status: string; promptEn: string; expectedUnit: string }>;
+          recentQuestions: Array<{ id: string; subject: string; topic: string; questionText: string; status: string; reassessmentPassed: boolean | null }>;
+          independentProgress: { immediateReassessment: { passed: number; total: number }; longTermRetention: { passed: number; total: number } };
+        } | null
+      ]) => {
         if (cancelled) return;
         if (d) {
           setDna(d.dna ?? []);
@@ -84,6 +104,7 @@ export default function ProfileDnaPage() {
           setReadiness(rr.readiness);
           setCrossSubjectCount((rr.conceptEvidence ?? []).length);
         }
+        if (cont) setContinueData(cont);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -92,6 +113,26 @@ export default function ProfileDnaPage() {
       cancelled = true;
     };
   }, [learner]);
+
+  const handleRetentionCheck = async (revisionId: string) => {
+    if (!learner || !retentionInputs[revisionId]?.trim()) return;
+    const res = await fetch("/api/retention/check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        learnerId: learner.id,
+        revisionId,
+        studentAnswer: retentionInputs[revisionId].trim(),
+      }),
+    });
+    if (res.ok) {
+      const d = await res.json();
+      setRetentionFeedback((prev) => ({
+        ...prev,
+        [revisionId]: d.retained ? `Retained (${d.stage})! ${d.gradeReason}` : `Needs review (${d.stage}): ${d.gradeReason}`,
+      }));
+    }
+  };
 
   const handleSetReadinessLevel = async (lvl: ReadinessLevel) => {
     if (!learner) return;
@@ -358,6 +399,89 @@ export default function ProfileDnaPage() {
                 );
               })}
             </div>
+          </section>
+
+          <section className="lg:col-span-12 vb-card p-6 sm:p-7 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-heading font-bold text-xl" style={{ color: "var(--vb-ink)" }}>
+                  Continue Learning &amp; Spaced Revision (1d / 3d / 7d)
+                </h2>
+                <p className="text-xs" style={{ color: "var(--vb-ink-muted)" }}>
+                  Immediate reassessment and long-term retention checks are tracked separately without hints or revealed answers.
+                </p>
+              </div>
+              {continueData && (
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span className="vb-badge" style={{ backgroundColor: "var(--vb-mint)", color: "var(--vb-success)" }}>
+                    Immediate: {continueData.independentProgress.immediateReassessment.passed}/{continueData.independentProgress.immediateReassessment.total}
+                  </span>
+                  <span className="vb-badge" style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-primary)" }}>
+                    Retention: {continueData.independentProgress.longTermRetention.passed}/{continueData.independentProgress.longTermRetention.total}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {continueData && (
+              <div className="grid lg:grid-cols-2 gap-4 text-xs">
+                <div className="rounded-2xl p-4 space-y-2" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+                  <div className="font-heading font-bold uppercase" style={{ color: "var(--vb-primary)" }}>
+                    Recommended Next Concept
+                  </div>
+                  <p className="text-sm font-semibold">{continueData.recommendedNextConcept}</p>
+                  {continueData.misunderstoodTerms.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {continueData.misunderstoodTerms.map((t) => (
+                        <span key={t.en} className="px-2 py-0.5 rounded-lg bg-white text-[#15172B]">
+                          {t.en} · <span className="font-telugu" lang="te">{t.te}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <Link href="/diagnose" className="inline-flex items-center gap-1 font-heading font-semibold pt-1" style={{ color: "var(--vb-primary)" }}>
+                    Diagnose a new doubt <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+
+                <div className="rounded-2xl p-4 space-y-2" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+                  <div className="font-heading font-bold uppercase" style={{ color: "var(--vb-primary)" }}>
+                    Spaced Revision Queue ({continueData.revisionQueue.length})
+                  </div>
+                  {continueData.revisionQueue.length === 0 ? (
+                    <p style={{ color: "var(--vb-ink-muted)" }}>
+                      Complete an independent reassessment in Diagnose My Doubt to schedule optional 1-day, 3-day, and 7-day checks.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {continueData.revisionQueue.slice(0, 3).map((r) => (
+                        <li key={r.id} className="p-2.5 rounded-xl bg-white/80 dark:bg-black/20 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold">{r.stage.toUpperCase()} · {r.conceptLabel}</span>
+                            <span className="opacity-70">{r.status}</span>
+                          </div>
+                          <p>{r.promptEn}</p>
+                          <div className="flex gap-1.5">
+                            <input
+                              type="text"
+                              value={retentionInputs[r.id] ?? ""}
+                              onChange={(e) => setRetentionInputs((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                              placeholder={`Answer${r.expectedUnit ? ` (${r.expectedUnit})` : ""}`}
+                              className="rounded-lg border px-2 py-1 text-xs flex-1"
+                              style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface)" }}
+                            />
+                            <button type="button" onClick={() => void handleRetentionCheck(r.id)} className="vb-btn-primary text-xs min-h-7 py-1 px-2.5">
+                              Check
+                            </button>
+                          </div>
+                          {retentionFeedback[r.id] && <p className="font-medium" style={{ color: "var(--vb-primary)" }}>{retentionFeedback[r.id]}</p>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            )}
           </section>
 
           <section className="lg:col-span-12 vb-card p-6 sm:p-7 space-y-4">

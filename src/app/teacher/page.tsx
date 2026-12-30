@@ -375,11 +375,50 @@ export default function TeacherDashboardPage() {
                     </span>
                   </div>
                 </div>
-                {rev.studentNote && (
-                  <p className="text-xs leading-relaxed p-2.5 rounded border" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface)", color: "var(--vb-ink)" }}>
-                    <strong>Evidence / Reasoning:</strong> {rev.studentNote}
-                  </p>
-                )}
+                {rev.studentNote && (() => {
+                  let parsed: {
+                    source?: string;
+                    subject?: string;
+                    concept?: string;
+                    originalQuestion?: string;
+                    studentReasoning?: string;
+                    submittedAttempts?: Array<{ changedFactor: string; submittedAnswer: string; skipped: boolean; serverGradedCorrect: boolean; perceivedClarity?: string }>;
+                    uncertaintyNote?: string;
+                    aiRecommendation?: string;
+                  } | null = null;
+                  if (rev.studentNote.startsWith("{")) {
+                    try { parsed = JSON.parse(rev.studentNote); } catch { parsed = null; }
+                  }
+                  if (parsed?.source === "diagnose_my_doubt") {
+                    return (
+                      <div className="text-xs leading-relaxed p-3 rounded border space-y-1.5" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface)", color: "var(--vb-ink)" }}>
+                        <div><strong>Question ({parsed.subject} · {parsed.concept}):</strong> {parsed.originalQuestion}</div>
+                        {parsed.studentReasoning && <div><strong>Student Reasoning:</strong> {parsed.studentReasoning}</div>}
+                        {parsed.submittedAttempts && parsed.submittedAttempts.length > 0 && (
+                          <div>
+                            <strong>Submitted Responses (Server-Graded):</strong>
+                            <ul className="list-disc list-inside mt-0.5 space-y-0.5">
+                              {parsed.submittedAttempts.map((a, idx) => (
+                                <li key={idx}>
+                                  {a.changedFactor}: {a.skipped ? "skipped" : `"${a.submittedAnswer}"`} →{" "}
+                                  <strong>{a.serverGradedCorrect ? "correct" : "not verified"}</strong>
+                                  {a.perceivedClarity ? ` (clarity: ${a.perceivedClarity})` : ""}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        {parsed.aiRecommendation && <div><strong>System Recommendation:</strong> {parsed.aiRecommendation}</div>}
+                        {parsed.uncertaintyNote && <div style={{ color: "var(--vb-ink-muted)" }}><strong>Uncertainty:</strong> {parsed.uncertaintyNote}</div>}
+                      </div>
+                    );
+                  }
+                  return (
+                    <p className="text-xs leading-relaxed p-2.5 rounded border" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface)", color: "var(--vb-ink)" }}>
+                      <strong>Evidence / Reasoning:</strong> {rev.studentNote}
+                    </p>
+                  );
+                })()}
 
                 {rev.status === "pending" ? (
                   <div className="flex flex-wrap gap-2 items-center pt-1">

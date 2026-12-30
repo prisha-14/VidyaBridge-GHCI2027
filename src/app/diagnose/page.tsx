@@ -23,11 +23,33 @@ import { useApp } from "@/components/providers/AppProvider";
 import { useSpeech } from "@/lib/speech/useSpeech";
 import { FULL_SUBJECT_MATRIX } from "@/lib/subjects/registry";
 import type { UnderstoodQuestion } from "@/lib/diagnostic/question-understanding";
-import type { GenericDiagnosticOutcome, ProbeRecord } from "@/lib/diagnostic/generic-engine";
+import type { GenericDiagnosticOutcome } from "@/lib/diagnostic/generic-engine";
 import type { SolutionAnalysisResult } from "@/lib/diagnostic/solution-analyser";
 import type { CounterfactualVariantSpec } from "@/lib/subjects/registry";
 
 type DoubtMode = "diagnose" | "explain" | "practise";
+
+interface SafeProbe {
+  id: string;
+  kind: CounterfactualVariantSpec["kind"];
+  changedFactor: string;
+  keptConstant: string;
+  prompt: string;
+  language: "en" | "te" | "mixed";
+  expectedUnit?: string;
+  hint?: string;
+  validationStatus: CounterfactualVariantSpec["validationStatus"];
+  targetHypothesis: CounterfactualVariantSpec["targetHypothesis"];
+}
+
+interface GradedProbeFeedback {
+  variantId: string;
+  changedFactor: string;
+  isCorrect: boolean;
+  gradeReason: string;
+  unitConversionApplied: boolean;
+  perceivedClarityRecorded: string | null;
+}
 
 const SAMPLE_DOUBTS = [
   { label: "Newton (తెలుగు)", text: "4 కిలోగ్రాముల బ్లాక్‌పై 28 న్యూటన్ల బలం మరియు 8 న్యూటన్ల ఘర్షణ పనిచేస్తున్నాయి. త్వరణం ఎంత?", attempt: "9" },
@@ -63,15 +85,26 @@ function DiagnoseInner() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Server-managed session state (ZERO expected answers stored in browser during active diagnosis!)
+  const [sessionId, setSessionId] = useState<string | null>(null);
   const [understood, setUnderstood] = useState<UnderstoodQuestion | null>(null);
-  const [outcome, setOutcome] = useState<GenericDiagnosticOutcome | null>(null);
-  const [probesDone, setProbesDone] = useState<ProbeRecord[]>([]);
-  const [probeConfidence, setProbeConfidence] = useState<1 | 2 | 3 | 4 | 5>(3);
-  const [probeNote, setProbeNote] = useState("");
+  const [outcome, setOutcome] = useState<(Omit<GenericDiagnosticOutcome, "nextRecommendedProbe" | "reassessment"> & { nextRecommendedProbe: SafeProbe | null; reassessment: { id: string; promptEn: string; promptTe: string; expectedUnit: string } | null }) | null>(null);
+  const [baselineGraded, setBaselineGraded] = useState<{ isCorrect: boolean | null; reason: string } | null>(null);
+  const [teacherReviewId, setTeacherReviewId] = useState<string | null>(null);
 
-  // Reassessment state (never auto-marks mastered from reading!)
+  // Actual answer submission state for controlled probe (NO self-reported correctness!)
+  const [probeAnswer, setProbeAnswer] = useState("");
+  const [probeReasoning, setProbeReasoning] = useState("");
+  const [probeConfidence, setProbeConfidence] = useState<1 | 2 | 3 | 4 | 5>(3);
+  const [probeGuessed, setProbeGuessed] = useState(false);
+  const [perceivedClarity, setPerceivedClarity] = useState<"clear" | "still_unclear" | undefined>(undefined);
+  const [gradedHistory, setGradedHistory] = useState<GradedProbeFeedback[]>([]);
+
+  // Server-side Reassessment state
   const [reassessInput, setReassessInput] = useState("");
-  const [reassessResult, setReassessResult] = useState<{ passed: boolean; msg: string } | null>(null);
+  const [reassessConfidence, setReassessConfidence] = useState<1 | 2 | 3 | 4 | 5>(4);
+  const [reassessGuessed, setReassessGuessed] = useState(false);
+  const [reassessResult, setReassessResult] = useState<{ passed: boolean; msg: string; scheduled: string[] } | null>(null);
   const [graphSavedMsg, setGraphSavedMsg] = useState<string | null>(null);
   const [showMatrix, setShowMatrix] = useState(false);
 
@@ -108,10 +141,13 @@ function DiagnoseInner() {
     }
     setLoading(true);
     setError(null);
+    setSessionId(null);
     setUnderstood(null);
     setOutcome(null);
+    setBaselineGraded(null);
     setSolutionResult(null);
-    setProbesDone([]);
+    setGradedHistory([]);
+    setTeacherReviewId(null);
     setReassessResult(null);
     setGraphSavedMsg(null);
 
@@ -120,6 +156,8 @@ function DiagnoseInner() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          learnerId: learner?.id ?? "anonymous_guest",
+          mode,
           questionText: questionText.trim(),
           sourceMaterial: sourceMaterial.trim() || undefined,
           studentAttempt: attemptedAnswer.trim() || undefined,
@@ -131,10 +169,11 @@ function DiagnoseInner() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed to understand question.");
+      setSessionId(data.sessionId);
       setUnderstood(data.understood);
       setOutcome(data.initialDiagnosis);
+      setBaselineGraded(data.baselineGraded ?? null);
 
-      // Run Analyse My Solution immediately if working steps were supplied
       if (workingSteps.trim().length > 0) {
         const sRes = await fetch("/api/diagnose/solution", {
           method: "POST",
@@ -151,7 +190,7 @@ function DiagnoseInner() {
           setSolutionResult(sd.analysis);
         }
       }
-      announce("Question analyzed. Starting diagnostic guidance.");
+      announce("Question analyzed. Server-managed diagnostic session started.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not analyse doubt.");
     } finally {
@@ -159,78 +198,88 @@ function DiagnoseInner() {
     }
   };
 
-  const handleProbeResponse = async (
-    probe: CounterfactualVariantSpec,
-    isCorrect: boolean,
-    guessed: boolean
-  ) => {
-    if (!understood) return;
+  /** Submits actual answer (or explicit skip) to server-side grader. ZERO client correctness booleans! */
+  const handleSubmitProbe = async (probe: SafeProbe, skipped: boolean) => {
+    if (!sessionId) return;
+    if (!skipped && probeAnswer.trim().length === 0) {
+      setError("Please enter your actual answer, or choose 'Skip / I am stuck' explicitly.");
+      return;
+    }
     setLoading(true);
-    const nextProbes: ProbeRecord[] = [
-      ...probesDone,
-      {
-        variantId: probe.id,
-        targetHypothesis: probe.targetHypothesis,
-        changedFactor: probe.changedFactor,
-        isCorrect,
-        confidence: guessed ? 1 : probeConfidence,
-        isGuessed: guessed,
-        studentNote: probeNote.trim() || undefined,
-      },
-    ];
+    setError(null);
     try {
       const res = await fetch("/api/diagnose/step", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          questionText: understood.originalQuestion,
-          studentAttempt: attemptedAnswer.trim() || undefined,
-          studentReasoning: reasoning.trim() || undefined,
-          confidence,
-          isGuessed,
-          probes: nextProbes,
-          solutionErrorHint: solutionResult?.diagnosticSignal ?? null,
+          sessionId,
+          variantId: probe.id,
+          studentAnswer: skipped ? "" : probeAnswer.trim(),
+          skipped,
+          confidence: probeGuessed ? 1 : probeConfidence,
+          isGuessed: probeGuessed,
+          perceivedClarity,
+          reasoning: probeReasoning.trim() || undefined,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Failed to update evidence.");
-      setProbesDone(nextProbes);
+      if (!res.ok) throw new Error(data.error ?? "Failed to grade answer.");
+
+      setGradedHistory((prev) => [
+        ...prev,
+        {
+          variantId: probe.id,
+          changedFactor: probe.changedFactor,
+          isCorrect: data.attemptGraded.isCorrect,
+          gradeReason: data.attemptGraded.gradeReason,
+          unitConversionApplied: data.attemptGraded.unitConversionApplied,
+          perceivedClarityRecorded: data.attemptGraded.perceivedClarityRecorded,
+        },
+      ]);
       setOutcome(data.outcome);
-      setProbeNote("");
+      if (data.teacherReviewId) setTeacherReviewId(data.teacherReviewId);
+      setProbeAnswer("");
+      setProbeReasoning("");
+      setProbeGuessed(false);
+      setPerceivedClarity(undefined);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Diagnostic step failed.");
+      setError(err instanceof Error ? err.message : "Diagnostic evaluation failed.");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleCheckReassessment = async () => {
-    if (!outcome?.reassessment || !understood) return;
-    const given = Number(reassessInput.replace(/[^\d.-]/g, ""));
-    const passed = Number.isFinite(given) && Math.abs(given - outcome.reassessment.expectedAnswer) < 0.05;
-    setReassessResult({
-      passed,
-      msg: passed
-        ? `Independent transfer confirmed! Verified answer: ${outcome.reassessment.expectedAnswer}${outcome.reassessment.expectedUnit ? ` ${outcome.reassessment.expectedUnit}` : ""}.`
-        : `Not quite yet (expected ${outcome.reassessment.expectedAnswer}${outcome.reassessment.expectedUnit ? ` ${outcome.reassessment.expectedUnit}` : ""}). Review the core step and retry — mastery is only updated after independent success.`,
-    });
-
-    if (learner) {
-      await fetch(`/api/profile/${learner.id}/readiness`, {
-        method: "PATCH",
+  /** Server-side reassessment grading (persists DNA, readiness, and 1d/3d/7d spaced revision!) */
+  const handleServerReassess = async () => {
+    if (!sessionId || reassessInput.trim().length === 0) {
+      setError("Please enter your reassessment answer before verifying.");
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/diagnose/reassess", {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          recordEvent: {
-            canonicalConceptId: outcome.reassessment.canonicalConceptId,
-            subjectName: understood.subject,
-            dimension: outcome.primaryHypothesis ?? "CONCEPT",
-            outcome: passed ? "pass" : "fail",
-            isIndependent: true,
-            languageBarrierDetected: !passed && outcome.primaryHypothesis === "LANG",
-            evidenceNote: passed ? "Solved fresh unhinted reassessment." : "Missed fresh reassessment.",
-          },
+          sessionId,
+          studentAnswer: reassessInput.trim(),
+          confidence: reassessGuessed ? 1 : reassessConfidence,
+          isGuessed: reassessGuessed,
         }),
-      }).catch(() => {});
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Reassessment grading failed.");
+      setReassessResult({
+        passed: data.isCorrect,
+        msg: `${data.gradeReason} ${data.note}`,
+        scheduled: data.spacedRevisionScheduled ?? [],
+      });
+      announce(data.isCorrect ? "Verified independent transfer!" : "Needs more practice.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not grade reassessment.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -252,9 +301,7 @@ function DiagnoseInner() {
       });
       if (res.ok) {
         const d = await res.json();
-        setGraphSavedMsg(`Saved canonical concept node (${d.canonicalId}) and prerequisites to the Knowledge Graph.`);
-      } else {
-        setGraphSavedMsg("Could not persist concept node right now.");
+        setGraphSavedMsg(`Saved canonical concept node (${d.canonicalId}) and prerequisites.`);
       }
     } catch {
       setGraphSavedMsg("Offline — graph sync skipped.");
@@ -262,10 +309,13 @@ function DiagnoseInner() {
   };
 
   const resetAll = () => {
+    setSessionId(null);
     setUnderstood(null);
     setOutcome(null);
+    setBaselineGraded(null);
     setSolutionResult(null);
-    setProbesDone([]);
+    setGradedHistory([]);
+    setTeacherReviewId(null);
     setReassessResult(null);
     setReassessInput("");
     setGraphSavedMsg(null);
@@ -274,7 +324,6 @@ function DiagnoseInner() {
 
   return (
     <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8 w-full">
-      {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="space-y-2 max-w-2xl">
           <p className="text-sm font-heading font-semibold" style={{ color: "var(--vb-primary)" }}>
@@ -289,15 +338,11 @@ function DiagnoseInner() {
             Find out why you’re stuck — before we reveal the answer.
           </h1>
           <p className="text-[16px] leading-relaxed" style={{ color: "var(--vb-ink-muted)" }}>
-            Bring any academic question in English, తెలుగు, mixed, or Romanised Telugu. We infer the subject, inspect your working steps, run single-factor checks, and tailor support.
+            Every check requires an actual submitted answer graded strictly on the server. Perceived clarity is recorded separately and never counts as proof of correctness.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowMatrix((v) => !v)}
-          className="vb-btn-secondary text-xs shrink-0 self-start md:self-auto"
-        >
+        <button type="button" onClick={() => setShowMatrix((v) => !v)} className="vb-btn-secondary text-xs shrink-0 self-start md:self-auto">
           <ClipboardCheck className="w-4 h-4" />
           Supported adapters ({FULL_SUBJECT_MATRIX.length})
         </button>
@@ -311,7 +356,7 @@ function DiagnoseInner() {
                 <th className="py-2 pr-4">Adapter</th>
                 <th className="py-2 pr-4">Subject</th>
                 <th className="py-2 pr-4">Verification</th>
-                <th className="py-2">Evidence Model</th>
+                <th className="py-2">Prior Status</th>
               </tr>
             </thead>
             <tbody>
@@ -321,7 +366,7 @@ function DiagnoseInner() {
                   <td className="py-2 pr-4">{m.subject}</td>
                   <td className="py-2 pr-4" style={{ color: "var(--vb-success)" }}>{m.verified}</td>
                   <td className="py-2">
-                    {m.hasCalibratedPriors ? "Calibrated heuristic Bayesian" : "Transparent evidence tally (uncalibrated)"}
+                    {m.hasCalibratedPriors ? "Heuristic Bayesian (uncalibrated — pending pilot)" : "Transparent evidence tally (uncalibrated)"}
                   </td>
                 </tr>
               ))}
@@ -330,7 +375,6 @@ function DiagnoseInner() {
         </div>
       )}
 
-      {/* Mode Selector */}
       <div className="inline-flex flex-wrap gap-1 p-1.5 rounded-2xl" style={{ backgroundColor: "var(--vb-surface-muted)" }} role="group" aria-label="Choose learning goal">
         {(
           [
@@ -355,7 +399,6 @@ function DiagnoseInner() {
         ))}
       </div>
 
-      {/* Input Form */}
       {!understood && (
         <form onSubmit={handleStart} className="vb-card p-6 sm:p-7 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -396,13 +439,7 @@ function DiagnoseInner() {
           <div className="flex flex-wrap gap-1.5 items-center text-xs">
             <span className="font-heading font-semibold" style={{ color: "var(--vb-ink-muted)" }}>Try sample:</span>
             {SAMPLE_DOUBTS.map((s) => (
-              <button
-                key={s.label}
-                type="button"
-                onClick={() => { setQuestionText(s.text); setAttemptedAnswer(s.attempt); }}
-                className="px-2.5 py-1 rounded-xl font-medium cursor-pointer"
-                style={{ backgroundColor: "var(--vb-surface-muted)", color: "var(--vb-ink)" }}
-              >
+              <button key={s.label} type="button" onClick={() => { setQuestionText(s.text); setAttemptedAnswer(s.attempt); }} className="px-2.5 py-1 rounded-xl font-medium cursor-pointer" style={{ backgroundColor: "var(--vb-surface-muted)", color: "var(--vb-ink)" }}>
                 {s.label}
               </button>
             ))}
@@ -411,23 +448,11 @@ function DiagnoseInner() {
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <label className="text-xs space-y-1">
               <span className="font-semibold">2. Your Attempted Answer</span>
-              <input
-                type="text"
-                value={attemptedAnswer}
-                onChange={(e) => setAttemptedAnswer(e.target.value)}
-                placeholder="e.g., 9 or 144"
-                className="w-full rounded-xl border px-3 py-2 text-sm"
-                style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }}
-              />
+              <input type="text" value={attemptedAnswer} onChange={(e) => setAttemptedAnswer(e.target.value)} placeholder="e.g., 9 or 4000 mA" className="w-full rounded-xl border px-3 py-2 text-sm" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }} />
             </label>
             <label className="text-xs space-y-1">
               <span className="font-semibold">3. Explanation Language</span>
-              <select
-                value={preferredLang}
-                onChange={(e) => setPreferredLang(e.target.value as typeof preferredLang)}
-                className="w-full rounded-xl border px-3 py-2 text-sm"
-                style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }}
-              >
+              <select value={preferredLang} onChange={(e) => setPreferredLang(e.target.value as typeof preferredLang)} className="w-full rounded-xl border px-3 py-2 text-sm" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }}>
                 <option value="te">తెలుగు (Telugu)</option>
                 <option value="bilingual">Bilingual (EN + తెలుగు)</option>
                 <option value="en">English</option>
@@ -435,14 +460,7 @@ function DiagnoseInner() {
             </label>
             <label className="text-xs space-y-1">
               <span className="font-semibold">4. Confidence: {confidence}/5</span>
-              <input
-                type="range"
-                min={1}
-                max={5}
-                value={confidence}
-                onChange={(e) => setConfidence(Number(e.target.value) as 1 | 2 | 3 | 4 | 5)}
-                className="vb-slider w-full mt-2"
-              />
+              <input type="range" min={1} max={5} value={confidence} onChange={(e) => setConfidence(Number(e.target.value) as 1 | 2 | 3 | 4 | 5)} className="vb-slider w-full mt-2" />
             </label>
             <div className="flex items-end pb-1">
               <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
@@ -454,46 +472,24 @@ function DiagnoseInner() {
 
           <div className="grid sm:grid-cols-2 gap-4">
             <label className="text-xs space-y-1">
-              <span className="font-semibold">5. Optional Reasoning (why did you pick that answer?)</span>
-              <textarea
-                rows={2}
-                value={reasoning}
-                onChange={(e) => setReasoning(e.target.value)}
-                placeholder="e.g., I multiplied voltage and resistance / ఘర్షణ అంటే తెలియదు"
-                className="w-full rounded-xl border p-3 text-sm"
-                style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }}
-              />
+              <span className="font-semibold">5. Optional Reasoning</span>
+              <textarea rows={2} value={reasoning} onChange={(e) => setReasoning(e.target.value)} placeholder="e.g., I multiplied voltage and resistance / ఘర్షణ అంటే తెలియదు" className="w-full rounded-xl border p-3 text-sm" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }} />
             </label>
-
             <div className="text-xs space-y-1">
               <div className="flex items-center justify-between">
-                <span className="font-semibold">6. Analyse My Solution (steps or handwritten photo)</span>
+                <span className="font-semibold">6. Analyse My Solution (steps or handwriting)</span>
                 <input ref={solFileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleExtract(f, "solution"); e.target.value = ""; }} />
                 <button type="button" onClick={() => solFileRef.current?.click()} className="underline font-semibold cursor-pointer" style={{ color: "var(--vb-primary)" }}>
                   <FileUp className="w-3 h-3 inline mr-1" />Upload handwriting
                 </button>
               </div>
-              <textarea
-                rows={2}
-                value={workingSteps}
-                onChange={(e) => { setWorkingSteps(e.target.value); setStepsFromOcr(false); }}
-                placeholder={"Line 1: F_net = 28 + 8 = 36\nLine 2: a = 36 / 4 = 9"}
-                className="w-full rounded-xl border p-3 text-sm font-mono-tech"
-                style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }}
-              />
+              <textarea rows={2} value={workingSteps} onChange={(e) => { setWorkingSteps(e.target.value); setStepsFromOcr(false); }} placeholder={"Line 1: F_net = 28 + 8 = 36\nLine 2: a = 36 / 4 = 9"} className="w-full rounded-xl border p-3 text-sm font-mono-tech" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }} />
             </div>
           </div>
 
           <label className="text-xs space-y-1 block">
             <span className="font-semibold">Optional Source Material / Textbook Excerpt</span>
-            <input
-              type="text"
-              value={sourceMaterial}
-              onChange={(e) => setSourceMaterial(e.target.value)}
-              placeholder="Paste relevant chapter text to ground the explanation…"
-              className="w-full rounded-xl border px-3 py-2 text-sm"
-              style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }}
-            />
+            <input type="text" value={sourceMaterial} onChange={(e) => setSourceMaterial(e.target.value)} placeholder="Paste relevant chapter text to ground the explanation…" className="w-full rounded-xl border px-3 py-2 text-sm" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }} />
           </label>
 
           {extractMsg && <p className="text-xs font-medium px-3 py-2 rounded-xl" style={{ backgroundColor: "var(--vb-mint)", color: "var(--vb-success)" }}>{extractMsg}</p>}
@@ -501,15 +497,13 @@ function DiagnoseInner() {
 
           <button type="submit" disabled={loading} className="vb-btn-primary px-7 min-h-12 text-[15px]">
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-            {loading ? "Understanding your doubt…" : "Start Diagnosis"}
+            {loading ? "Starting server-managed diagnosis…" : "Start Diagnosis"}
           </button>
         </form>
       )}
 
-      {/* Results & Adaptive Investigation */}
       {understood && outcome && (
         <section className="space-y-6" aria-live="polite">
-          {/* Understood Header */}
           <div className="vb-card p-6 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1">
@@ -520,21 +514,22 @@ function DiagnoseInner() {
                   <span className="vb-badge" style={{ backgroundColor: "var(--vb-surface-muted)", color: "var(--vb-ink)" }}>
                     {understood.questionType} · {understood.originalLanguage}
                   </span>
-                  <span
-                    className="vb-badge"
-                    style={{
-                      backgroundColor: understood.validationStatus === "deterministically_verified" ? "var(--vb-mint)" : "var(--vb-peach)",
-                      color: understood.validationStatus === "deterministically_verified" ? "var(--vb-success)" : "var(--vb-amber)",
-                    }}
-                  >
+                  <span className="vb-badge" style={{ backgroundColor: understood.validationStatus === "deterministically_verified" ? "var(--vb-mint)" : "var(--vb-peach)", color: understood.validationStatus === "deterministically_verified" ? "var(--vb-success)" : "var(--vb-amber)" }}>
                     {understood.validationStatus.replace(/_/g, " ")}
                   </span>
                   <span className="vb-badge" style={{ backgroundColor: "var(--vb-surface-muted)", color: "var(--vb-ink-muted)" }}>
-                    {outcome.mode === "calibrated_bayesian" ? "Calibrated physics model" : "Transparent evidence mode"}
+                    {outcome.mode === "calibrated_bayesian"
+                      ? "Heuristic Bayesian (uncalibrated — pending pilot)"
+                      : "Transparent evidence tally (uncalibrated)"}
                   </span>
                 </div>
                 <h2 className="font-heading font-bold text-2xl">{understood.concept}</h2>
                 <p className="text-sm" style={{ color: "var(--vb-ink-muted)" }}>{understood.originalQuestion}</p>
+                {baselineGraded && (
+                  <p className="text-xs font-medium" style={{ color: baselineGraded.isCorrect ? "var(--vb-success)" : "var(--vb-amber)" }}>
+                    Initial attempt graded on server: {baselineGraded.isCorrect === true ? "Correct" : baselineGraded.isCorrect === false ? "Incorrect" : "Unverified"} — {baselineGraded.reason}
+                  </p>
+                )}
               </div>
               <div className="flex gap-2">
                 <button type="button" onClick={() => void handleSaveToKnowledgeGraph()} className="vb-btn-secondary text-xs min-h-9 py-1.5 px-3">
@@ -548,11 +543,10 @@ function DiagnoseInner() {
 
             {graphSavedMsg && <p className="text-xs font-medium" style={{ color: "var(--vb-success)" }}>{graphSavedMsg}</p>}
 
-            {/* Clarification questions if missing info / ambiguities */}
-            {(understood.missingInformation.length > 0 || understood.clarificationQuestions.length > 0) && (
+            {understood.clarificationQuestions.length > 0 && (
               <div className="rounded-2xl p-4 space-y-1.5 text-xs" style={{ backgroundColor: "var(--vb-peach)", color: "#7C2D12" }}>
                 <div className="font-heading font-bold flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4" /> Clarification needed before verifying deterministically
+                  <AlertTriangle className="w-4 h-4" /> Clarification needed before verifying
                 </div>
                 <ul className="list-disc list-inside space-y-0.5">
                   {understood.clarificationQuestions.map((c) => <li key={c}>{c}</li>)}
@@ -560,7 +554,7 @@ function DiagnoseInner() {
               </div>
             )}
 
-            {/* Answer hidden in Diagnose mode! Shown only in Explain mode */}
+            {/* Answer & steps shown ONLY in Explain mode — strictly stripped by server in Diagnose mode! */}
             {mode === "explain" && understood.expectedAnswer !== undefined && (
               <div className="rounded-2xl p-4 text-sm space-y-1" style={{ backgroundColor: "var(--vb-mint)", color: "#065F46" }}>
                 <strong>Expected result:</strong> {understood.expectedAnswer}{understood.expectedUnit ? ` ${understood.expectedUnit}` : ""}
@@ -571,7 +565,6 @@ function DiagnoseInner() {
             )}
           </div>
 
-          {/* Analyse My Solution Result */}
           {solutionResult && (
             <div className="vb-card p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -606,18 +599,19 @@ function DiagnoseInner() {
             </div>
           )}
 
-          {/* Adaptive Counterfactual Probe Card (when more evidence is needed!) */}
+          {/* Server-Evaluated Controlled Diagnostic Probe (ACTUAL answer input required!) */}
           {outcome.nextRecommendedProbe && mode !== "explain" && (
             <div className="vb-card p-6 space-y-4 border-2" style={{ borderColor: "var(--vb-primary)" }}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-heading font-bold text-lg flex items-center gap-2">
                   <HelpCircle className="w-5 h-5" style={{ color: "var(--vb-primary)" }} />
-                  Controlled Check #{probesDone.length + 1} — Single Factor Changed
+                  Controlled Check #{gradedHistory.length + 1} — Answer Evaluated on Server
                 </h3>
                 <span className="vb-badge" style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-primary)" }}>
                   Changed: {outcome.nextRecommendedProbe.changedFactor}
                 </span>
               </div>
+
               <p className="text-base font-medium leading-relaxed">{outcome.nextRecommendedProbe.prompt}</p>
               {outcome.nextRecommendedProbe.hint && (
                 <p className="text-xs px-3 py-2 rounded-xl" style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-primary)" }}>
@@ -628,75 +622,131 @@ function DiagnoseInner() {
                 Kept identical: {outcome.nextRecommendedProbe.keptConstant}
               </p>
 
-              <div className="flex flex-wrap items-center gap-3 text-xs">
+              {/* Actual answer input + optional reasoning + separate low-weight clarity feedback */}
+              <div className="grid sm:grid-cols-2 gap-3 pt-1">
+                <label className="text-xs space-y-1">
+                  <span className="font-semibold">
+                    Your Answer (required unless skipping)
+                    {outcome.nextRecommendedProbe.expectedUnit ? ` · e.g., number + ${outcome.nextRecommendedProbe.expectedUnit}` : ""}
+                  </span>
+                  <input
+                    type="text"
+                    value={probeAnswer}
+                    onChange={(e) => setProbeAnswer(e.target.value)}
+                    placeholder="Enter numeric value, unit, fraction (20/4), or equation (x=5)"
+                    className="w-full rounded-xl border px-3 py-2.5 text-sm"
+                    style={{ borderColor: "var(--vb-border-strong)", backgroundColor: "var(--vb-bg)" }}
+                  />
+                </label>
+                <label className="text-xs space-y-1">
+                  <span className="font-semibold">Optional reasoning</span>
+                  <input
+                    type="text"
+                    value={probeReasoning}
+                    onChange={(e) => setProbeReasoning(e.target.value)}
+                    placeholder="Show how you approached this version…"
+                    className="w-full rounded-xl border px-3 py-2.5 text-sm"
+                    style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }}
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 text-xs">
                 <label className="flex items-center gap-2">
                   <span>Confidence: {probeConfidence}/5</span>
-                  <input type="range" min={1} max={5} value={probeConfidence} onChange={(e) => setProbeConfidence(Number(e.target.value) as 1 | 2 | 3 | 4 | 5)} className="vb-slider w-28" />
+                  <input type="range" min={1} max={5} value={probeConfidence} onChange={(e) => setProbeConfidence(Number(e.target.value) as 1 | 2 | 3 | 4 | 5)} className="vb-slider w-24" />
                 </label>
-                <input
-                  type="text"
-                  value={probeNote}
-                  onChange={(e) => setProbeNote(e.target.value)}
-                  placeholder="Optional quick note…"
-                  className="rounded-xl border px-3 py-1.5 flex-1 min-w-40"
-                  style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }}
-                />
+                <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium">
+                  <input type="checkbox" checked={probeGuessed} onChange={(e) => setProbeGuessed(e.target.checked)} />
+                  I guessed
+                </label>
+                <div className="flex items-center gap-2">
+                  <span style={{ color: "var(--vb-ink-muted)" }}>Clarity feedback (does not prove correctness):</span>
+                  <button
+                    type="button"
+                    aria-pressed={perceivedClarity === "clear"}
+                    onClick={() => setPerceivedClarity(perceivedClarity === "clear" ? undefined : "clear")}
+                    className="px-2 py-1 rounded-lg border cursor-pointer"
+                    style={{ backgroundColor: perceivedClarity === "clear" ? "var(--vb-lavender)" : "transparent", borderColor: "var(--vb-border)" }}
+                  >
+                    Feels clearer
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={perceivedClarity === "still_unclear"}
+                    onClick={() => setPerceivedClarity(perceivedClarity === "still_unclear" ? undefined : "still_unclear")}
+                    className="px-2 py-1 rounded-lg border cursor-pointer"
+                    style={{ backgroundColor: perceivedClarity === "still_unclear" ? "var(--vb-peach)" : "transparent", borderColor: "var(--vb-border)" }}
+                  >
+                    Still unclear
+                  </button>
+                </div>
               </div>
+
+              {error && <p role="alert" className="text-xs font-medium" style={{ color: "var(--vb-crimson)" }}>{error}</p>}
 
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   disabled={loading}
-                  onClick={() => void handleProbeResponse(outcome.nextRecommendedProbe!, true, false)}
+                  onClick={() => void handleSubmitProbe(outcome.nextRecommendedProbe!, false)}
                   className="vb-btn-primary text-sm"
                 >
-                  This made it clear — I can solve it ✓
+                  {loading ? "Grading on server…" : "Submit Answer"}
                 </button>
                 <button
                   type="button"
                   disabled={loading}
-                  onClick={() => void handleProbeResponse(outcome.nextRecommendedProbe!, false, false)}
+                  onClick={() => void handleSubmitProbe(outcome.nextRecommendedProbe!, true)}
                   className="vb-btn-secondary text-sm"
                 >
-                  Still stuck on this version ✗
-                </button>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => void handleProbeResponse(outcome.nextRecommendedProbe!, false, true)}
-                  className="vb-btn-ghost text-sm"
-                >
-                  I am not sure / guessed
+                  Skip / I am stuck
                 </button>
               </div>
             </div>
           )}
 
-          {/* Phase 6 — "What we discovered" */}
+          {gradedHistory.length > 0 && (
+            <div className="vb-card p-5 space-y-2 text-xs">
+              <div className="font-heading font-bold uppercase" style={{ color: "var(--vb-ink-muted)" }}>
+                Server-Graded Attempt Log
+              </div>
+              {gradedHistory.map((g, i) => (
+                <div key={`${g.variantId}-${i}`} className="p-2.5 rounded-xl flex flex-wrap items-center justify-between gap-2" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+                  <span>
+                    <strong>Check #{i + 1}</strong> ({g.changedFactor}) — {g.gradeReason}
+                    {g.unitConversionApplied ? " · equivalent unit converted" : ""}
+                    {g.perceivedClarityRecorded ? ` · clarity feedback: ${g.perceivedClarityRecorded}` : ""}
+                  </span>
+                  <span className="vb-badge" style={{ backgroundColor: g.isCorrect ? "var(--vb-mint)" : "var(--vb-peach)", color: g.isCorrect ? "var(--vb-success)" : "var(--vb-amber)" }}>
+                    {g.isCorrect ? "Verified correct" : "Not verified"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="vb-card p-6 sm:p-7 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-heading font-extrabold text-2xl">What we discovered</h3>
-              <span
-                className="vb-badge"
-                style={{
-                  backgroundColor: outcome.needsTeacherReview ? "var(--vb-peach)" : outcome.status === "insufficient" ? "var(--vb-lavender)" : "var(--vb-mint)",
-                  color: outcome.needsTeacherReview ? "var(--vb-amber)" : outcome.status === "insufficient" ? "var(--vb-primary)" : "var(--vb-success)",
-                }}
-              >
+              <span className="vb-badge" style={{ backgroundColor: outcome.needsTeacherReview ? "var(--vb-peach)" : outcome.status === "insufficient" ? "var(--vb-lavender)" : "var(--vb-mint)", color: outcome.needsTeacherReview ? "var(--vb-amber)" : outcome.status === "insufficient" ? "var(--vb-primary)" : "var(--vb-success)" }}>
                 {outcome.needsTeacherReview && <ShieldAlert className="w-3.5 h-3.5" />}
-                {outcome.status === "insufficient"
-                  ? `Collecting checks (${outcome.probesCompleted}/2 min)`
-                  : outcome.status.replace(/_/g, " ")}
+                {outcome.status === "insufficient" ? `Collecting checks (${outcome.probesCompleted}/2 min)` : outcome.status.replace(/_/g, " ")}
               </span>
             </div>
+
+            {teacherReviewId && (
+              <div className="rounded-2xl p-3.5 text-xs font-medium flex flex-wrap items-center justify-between gap-2" style={{ backgroundColor: "var(--vb-peach)", color: "#7C2D12" }}>
+                <span>Persistent teacher review record created (<code>{teacherReviewId}</code>) with your attempts, evidence, and uncertainty.</span>
+                <Link href="/teacher" className="underline font-bold">Open Teacher Queue</Link>
+              </div>
+            )}
 
             <div className="grid sm:grid-cols-2 gap-4 text-sm">
               <div className="rounded-2xl p-4 space-y-1.5" style={{ backgroundColor: "var(--vb-mint)" }}>
                 <div className="font-heading font-bold text-xs uppercase text-[#065F46]">What you already understand</div>
                 <p className="text-[#064E3B]">
-                  {outcome.whatWeDiscovered.alreadyUnderstand.length > 0
-                    ? outcome.whatWeDiscovered.alreadyUnderstand.join(" · ")
-                    : "Still establishing strengths through controlled checks."}
+                  {outcome.whatWeDiscovered.alreadyUnderstand.length > 0 ? outcome.whatWeDiscovered.alreadyUnderstand.join(" · ") : "Still establishing strengths through verified answers."}
                 </p>
               </div>
               <div className="rounded-2xl p-4 space-y-1.5" style={{ backgroundColor: "var(--vb-peach)" }}>
@@ -714,39 +764,53 @@ function DiagnoseInner() {
               </div>
             </div>
 
-            {/* Fresh Unhinted Reassessment */}
             {outcome.reassessment && (outcome.intervention.reassessmentReady || mode === "practise") && (
               <div className="rounded-2xl p-5 space-y-3 border" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }}>
                 <div className="text-xs font-heading font-bold uppercase" style={{ color: "var(--vb-primary)" }}>
-                  Fresh Independent Reassessment (different numbers · zero hints)
+                  Fresh Independent Reassessment (server-graded · different numbers · zero hints)
                 </div>
                 <p className="font-medium text-sm">
                   {preferredLang === "te" ? outcome.reassessment.promptTe : outcome.reassessment.promptEn}
                 </p>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2 items-center">
                   <input
                     type="text"
                     value={reassessInput}
                     onChange={(e) => setReassessInput(e.target.value)}
-                    placeholder={`Enter answer${outcome.reassessment.expectedUnit ? ` (${outcome.reassessment.expectedUnit})` : ""}`}
+                    placeholder={`Enter answer${outcome.reassessment.expectedUnit ? ` (e.g., ${outcome.reassessment.expectedUnit})` : ""}`}
                     className="rounded-xl border px-3 py-2 text-sm flex-1 min-w-44"
                     style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface)" }}
                   />
-                  <button type="button" onClick={() => void handleCheckReassessment()} className="vb-btn-primary text-sm">
+                  <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
+                    <input type="checkbox" checked={reassessGuessed} onChange={(e) => setReassessGuessed(e.target.checked)} />
+                    Guessed
+                  </label>
+                  <label className="text-xs flex items-center gap-1.5">
+                    <span>Conf {reassessConfidence}/5</span>
+                    <input type="range" min={1} max={5} value={reassessConfidence} onChange={(e) => setReassessConfidence(Number(e.target.value) as 1 | 2 | 3 | 4 | 5)} className="vb-slider w-20" />
+                  </label>
+                  <button type="button" disabled={loading} onClick={() => void handleServerReassess()} className="vb-btn-primary text-sm">
                     Verify Independent Solve
                   </button>
                 </div>
                 {reassessResult && (
-                  <p className="text-xs font-medium" style={{ color: reassessResult.passed ? "var(--vb-success)" : "var(--vb-amber)" }}>
-                    {reassessResult.msg}
-                  </p>
+                  <div className="text-xs space-y-1">
+                    <p className="font-medium" style={{ color: reassessResult.passed ? "var(--vb-success)" : "var(--vb-amber)" }}>
+                      {reassessResult.msg}
+                    </p>
+                    {reassessResult.scheduled.length > 0 && (
+                      <p style={{ color: "var(--vb-ink-muted)" }}>
+                        Spaced retention checks scheduled: {reassessResult.scheduled.join(", ")} (view in Learning DNA → Continue Learning).
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
             )}
 
             <div className="flex flex-wrap gap-3 pt-1">
               <Link href="/profile" className="vb-btn-secondary text-sm">
-                View Learning DNA <ArrowRight className="w-4 h-4" />
+                Continue Learning &amp; DNA <ArrowRight className="w-4 h-4" />
               </Link>
               <Link href="/learn?tab=graph" className="vb-btn-ghost text-sm">
                 Open Knowledge Map

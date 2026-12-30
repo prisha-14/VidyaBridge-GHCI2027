@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { store } from "@/lib/db/store";
+import { requireTeacherForRealData } from "@/lib/security/teacher-auth";
 import { escapeCsvCell } from "@/lib/utils";
 
 export async function GET(
@@ -16,6 +17,8 @@ export async function GET(
     store.listSessions({ learnerId: id }),
   ]);
   if (!learner) return NextResponse.json({ error: "Learner not found" }, { status: 404 });
+  const authErr = requireTeacherForRealData(req, learner.dataOrigin);
+  if (authErr) return authErr;
 
   if (format === "csv") {
     const header = [

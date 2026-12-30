@@ -301,7 +301,7 @@ describe("Phase 1 API Integration & Rate Limiting", () => {
     const { GET: listReviews } = await import("@/app/api/teacher/reviews/route");
     const { PATCH: resolveReview } = await import("@/app/api/teacher/reviews/[id]/route");
 
-    const listRes = await listReviews();
+    const listRes = await listReviews(new Request("http://localhost/api/teacher/reviews"));
     const listData = await listRes.json();
     expect(listData.reviews.some((r: { id: string }) => r.id === "rev_off_test_1")).toBe(true);
 

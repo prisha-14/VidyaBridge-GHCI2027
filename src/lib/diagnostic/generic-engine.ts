@@ -249,7 +249,7 @@ export function runGenericDiagnosis(params: {
     };
   }
 
-  // ROUTE A: Calibrated Bayesian path (STRICTLY Newton's Second Law ONLY!)
+  // ROUTE A: Heuristic Bayesian path (STRICTLY Newton's Second Law ONLY — uncalibrated until pilot evidence!)
   if (adapter?.hasCalibratedPriors) {
     let belief = createInitialBeliefState();
     belief = applyBaselineAttempt(belief, errorClassification?.signature ?? null, [], false);
@@ -292,7 +292,7 @@ export function runGenericDiagnosis(params: {
           ? [evalRes.secondaryBarrier as GenericHypothesis]
           : [],
       contradictoryFlag: belief.contradictoryFlag,
-      uncertaintyNote: evalRes.reasonEn,
+      uncertaintyNote: `${evalRes.reasonEn} (Heuristic Bayesian priors are uncalibrated pending empirical pilot validation.)`,
       needsTeacherReview: evalRes.needsTeacherReview,
       probesCompleted: probes.length,
       errorClassification,
