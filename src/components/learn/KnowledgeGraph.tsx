@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, CheckCircle2, Circle, Compass, List, Network } from "lucide-react";
 import { KNOWLEDGE_GRAPH_NODES, type ConceptNode, type NodeState } from "@/lib/data/knowledge-graph";
@@ -38,6 +38,24 @@ export function KnowledgeGraph({
 }) {
   const [selectedId, setSelectedId] = useState<string>("newton_2nd");
   const [viewMode, setViewMode] = useState<"graph" | "list">("graph");
+  const [dynamicNodes, setDynamicNodes] = useState<
+    Array<{ id: string; subjectName: string; topic: string; labelEn: string; labelTe: string; explanationEn: string; reviewStatus: string; prerequisites: string[] }>
+  >([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/graph")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { nodes?: Array<{ origin?: string; id: string; subjectName: string; topic: string; labelEn: string; labelTe: string; explanationEn: string; reviewStatus: string; prerequisites: string[] }> } | null) => {
+        if (!cancelled && d?.nodes) {
+          setDynamicNodes(d.nodes.filter((n) => n.origin === "dynamic"));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const nodeStateMap = new Map<string, NodeState>(
     KNOWLEDGE_GRAPH_NODES.map((n) => [n.id, inferNodeState(n, dna)])
@@ -305,8 +323,40 @@ export function KnowledgeGraph({
             <span>Practise This Concept</span>
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </Link>
+          <Link href="/diagnose" className="vb-btn-secondary text-sm">
+            Add Concept via Doubt
+          </Link>
         </div>
       </article>
+
+      {/* Dynamically added canonical concept nodes across subjects (persisted in Supabase) */}
+      {dynamicNodes.length > 0 && (
+        <div className="vb-card p-5 sm:p-6 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-heading font-bold text-lg">Cross-Subject Dynamic Concepts ({dynamicNodes.length})</h3>
+            <span className="vb-badge" style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-primary)" }}>
+              Canonical IDs · Live DB
+            </span>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+            {dynamicNodes.map((dn) => (
+              <div key={dn.id} className="rounded-xl p-3.5 space-y-1" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-heading font-bold" style={{ color: "var(--vb-primary)" }}>{dn.subjectName}</span>
+                  <span className="opacity-70">{dn.reviewStatus.replace(/_/g, " ")}</span>
+                </div>
+                <div className="font-semibold text-sm">{dn.labelEn}</div>
+                {dn.labelTe && <div className="font-telugu" lang="te" style={{ color: "var(--vb-primary)" }}>{dn.labelTe}</div>}
+                {dn.prerequisites.length > 0 && (
+                  <div style={{ color: "var(--vb-ink-muted)" }}>
+                    Prereqs: {dn.prerequisites.map((p) => p.split("::")[1]?.replace(/_/g, " ") ?? p).join(", ")}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

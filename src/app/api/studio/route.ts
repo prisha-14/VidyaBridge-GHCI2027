@@ -4,18 +4,13 @@ import { z } from "zod";
 import { safeId } from "@/lib/utils";
 import { checkRateLimit, RATE_LIMITS, rateLimitResponse } from "@/lib/security/rate-limit";
 import { processDynamicQuestion } from "@/lib/questions/pipeline";
+import { isTeacherKeyConfigured, requireTeacherForProduction } from "@/lib/security/teacher-auth";
 
 function getAdminDb() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !key) return null;
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-}
-
-function isProductionTeacherAuthorized(req: Request): boolean {
-  const configured = process.env.TEACHER_STUDIO_KEY?.trim();
-  if (!configured) return false;
-  return req.headers.get("x-teacher-key")?.trim() === configured;
 }
 
 const CreateSchema = z.object({
@@ -58,7 +53,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     items: items ?? [],
     versions: versions ?? [],
-    teacherKeyConfigured: Boolean(process.env.TEACHER_STUDIO_KEY?.trim()),
+    teacherKeyConfigured: isTeacherKeyConfigured(),
   });
 }
 
@@ -72,15 +67,8 @@ export async function POST(req: Request) {
   try {
     const body = CreateSchema.parse(await req.json());
 
-    if (body.workspaceMode === "production" && !isProductionTeacherAuthorized(req)) {
-      return NextResponse.json(
-        {
-          error:
-            "Production Content Studio changes require an authorized teacher key (x-teacher-key matching TEACHER_STUDIO_KEY). Use the isolated Demo Workspace to experiment freely.",
-        },
-        { status: 403 }
-      );
-    }
+    const authErr = requireTeacherForProduction(req, body.workspaceMode);
+    if (authErr) return authErr;
 
     let variants: unknown[] = [];
     let validationStatus: string = "ai_draft";

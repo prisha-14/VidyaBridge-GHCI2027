@@ -17,6 +17,7 @@ import { useApp } from "@/components/providers/AppProvider";
 import { BARRIER_META } from "@/lib/constants/barriers";
 import { StudentAvatar } from "@/components/brand/StudentAvatar";
 import { BarrierIcon } from "@/components/diagnostic/BeliefStateBars";
+import { READINESS_LEVELS, type ReadinessLevel, type ReadinessState } from "@/lib/readiness/english-readiness";
 import type { BarrierType, DiagnosticSession, LearningDnaRecord } from "@/types/domain";
 
 interface HydratedSession extends DiagnosticSession {
@@ -63,17 +64,25 @@ export default function ProfileDnaPage() {
   const [loading, setLoading] = useState(true);
   const [selectedDim, setSelectedDim] = useState<string>("VOCAB");
   const [challengedIds, setChallengedIds] = useState<Set<string>>(new Set());
+  const [readiness, setReadiness] = useState<ReadinessState | null>(null);
+  const [crossSubjectCount, setCrossSubjectCount] = useState(0);
 
   useEffect(() => {
     if (!learner) return;
     let cancelled = false;
-    fetch(`/api/profile/${learner.id}/dna`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { dna?: LearningDnaRecord[]; sessions?: HydratedSession[] } | null) => {
+    Promise.all([
+      fetch(`/api/profile/${learner.id}/dna`).then((r) => (r.ok ? r.json() : null)),
+      fetch(`/api/profile/${learner.id}/readiness`).then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([d, rr]: [{ dna?: LearningDnaRecord[]; sessions?: HydratedSession[] } | null, { readiness?: ReadinessState; conceptEvidence?: unknown[] } | null]) => {
         if (cancelled) return;
         if (d) {
           setDna(d.dna ?? []);
           setSessions(d.sessions ?? []);
+        }
+        if (rr?.readiness) {
+          setReadiness(rr.readiness);
+          setCrossSubjectCount((rr.conceptEvidence ?? []).length);
         }
       })
       .finally(() => {
@@ -83,6 +92,20 @@ export default function ProfileDnaPage() {
       cancelled = true;
     };
   }, [learner]);
+
+  const handleSetReadinessLevel = async (lvl: ReadinessLevel) => {
+    if (!learner) return;
+    const res = await fetch(`/api/profile/${learner.id}/readiness`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ manualLevel: lvl, manualOverride: true }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setReadiness(data.readiness);
+      announce(`Language readiness preference set to Level ${lvl}.`);
+    }
+  };
 
   const reassessedSessions = sessions.filter((s) => s.reassessmentCorrect !== undefined);
   const indepSolved = reassessedSessions.filter((s) => s.reassessmentCorrect === true).length;
@@ -294,6 +317,49 @@ export default function ProfileDnaPage() {
           </section>
 
           {/* Learning History Timeline */}
+          <section className="lg:col-span-12 vb-card p-6 sm:p-7 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-heading font-bold text-xl" style={{ color: "var(--vb-ink)" }}>
+                  English Readiness Progression (Levels 1–5)
+                </h2>
+                <p className="text-xs" style={{ color: "var(--vb-ink-muted)" }}>
+                  Progresses only after repeated independent passes. Manual choice is always respected. Cross-subject evidence records: <strong>{crossSubjectCount}</strong>.
+                </p>
+              </div>
+              {readiness && (
+                <span className="vb-badge" style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-primary)" }}>
+                  Recommended: Level {readiness.recommendedLevel} {readiness.manualOverride ? "· Manual active" : ""}
+                </span>
+              )}
+            </div>
+            <div className="grid sm:grid-cols-5 gap-2.5">
+              {READINESS_LEVELS.map((meta) => {
+                const active = (readiness?.currentLevel ?? 2) === meta.level;
+                return (
+                  <button
+                    key={meta.level}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => void handleSetReadinessLevel(meta.level)}
+                    className="p-3 rounded-2xl text-left transition-all cursor-pointer space-y-1"
+                    style={{
+                      backgroundColor: active ? "var(--vb-lavender)" : "var(--vb-surface-muted)",
+                      boxShadow: active ? "0 0 0 2px var(--vb-primary)" : "none",
+                    }}
+                  >
+                    <div className="font-heading font-bold text-xs" style={{ color: active ? "var(--vb-primary)" : "var(--vb-ink)" }}>
+                      {meta.labelEn}
+                    </div>
+                    <div className="font-telugu text-[11px]" lang="te" style={{ color: "var(--vb-ink-muted)" }}>
+                      {meta.labelTe}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
           <section className="lg:col-span-12 vb-card p-6 sm:p-7 space-y-4">
             <h2 className="font-heading font-bold text-xl" style={{ color: "var(--vb-ink)" }}>
               Recent Learning History

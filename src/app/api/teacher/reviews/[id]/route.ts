@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { store } from "@/lib/db/store";
 import { CURATED_INTERVENTIONS } from "@/lib/data/interventions";
+import { requireTeacherForRealData } from "@/lib/security/teacher-auth";
 import { safeId } from "@/lib/utils";
 
 const ResolveReviewSchema = z.object({
@@ -17,6 +18,12 @@ export async function PATCH(
   const reviews = await store.listReviews();
   const target = reviews.find((r) => r.id === id);
   if (!target) return NextResponse.json({ error: "Review item not found" }, { status: 404 });
+
+  if (target.sessionId) {
+    const sess = await store.getSession(target.sessionId);
+    const authErr = requireTeacherForRealData(req, sess?.dataOrigin);
+    if (authErr) return authErr;
+  }
 
   try {
     const body = ResolveReviewSchema.parse(await req.json());

@@ -2,18 +2,13 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { safeId } from "@/lib/utils";
+import { requireTeacherForProduction } from "@/lib/security/teacher-auth";
 
 function getAdminDb() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !key) return null;
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-}
-
-function isProductionTeacherAuthorized(req: Request): boolean {
-  const configured = process.env.TEACHER_STUDIO_KEY?.trim();
-  if (!configured) return false;
-  return req.headers.get("x-teacher-key")?.trim() === configured;
 }
 
 const PatchSchema = z.object({
@@ -36,12 +31,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const { data: existing } = await db.from("studio_items").select("*").eq("id", id).single();
   if (!existing) return NextResponse.json({ error: "Item not found." }, { status: 404 });
 
-  if (existing.workspace_mode === "production" && !isProductionTeacherAuthorized(req)) {
-    return NextResponse.json(
-      { error: "Authorized teacher key required to modify production content." },
-      { status: 403 }
-    );
-  }
+  const authErr = requireTeacherForProduction(req, existing.workspace_mode as "demo" | "production");
+  if (authErr) return authErr;
 
   try {
     const body = PatchSchema.parse(await req.json());

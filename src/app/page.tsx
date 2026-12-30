@@ -61,21 +61,25 @@ export default function HomePage() {
             </p>
 
             <div className="flex flex-wrap items-center gap-4 pt-2">
-              <Link href="/compare?mode=guided" className="vb-btn-primary text-[16px] px-6 min-h-[52px]">
-                <span>Try the interactive demo</span>
+              <Link href="/diagnose" className="vb-btn-primary text-[16px] px-6 min-h-[52px]">
+                <span>Diagnose My Doubt</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Link>
-              <Link href="/ask" className="vb-btn-secondary text-[15px] px-5 min-h-[52px]">
-                Try Your Own Question
+              <Link href="/compare?mode=guided" className="vb-btn-secondary text-[15px] px-5 min-h-[52px]">
+                Try the interactive demo
               </Link>
               <Link href="/learn" className="vb-btn-ghost text-[15px]">
                 Start learning
               </Link>
             </div>
             <p className="text-xs font-medium" style={{ color: "var(--vb-ink-muted)" }}>
-              Want to test Telugu/English extensibility?{" "}
-              <Link href="/ask?demo=live" className="underline font-semibold" style={{ color: "var(--vb-primary)" }}>
-                Build a Lesson Live →
+              Have a textbook question or photo?{" "}
+              <Link href="/diagnose" className="underline font-semibold" style={{ color: "var(--vb-primary)" }}>
+                Upload &amp; analyse it →
+              </Link>{" "}
+              ·{" "}
+              <Link href="/ask?demo=live" className="underline font-semibold" style={{ color: "var(--vb-ink-muted)" }}>
+                Build a Lesson Live
               </Link>
             </p>
           </div>

@@ -269,10 +269,18 @@ export function SiteHeader() {
             );
           })}
           <Link
+            href="/diagnose"
+            onClick={() => setMobileOpen(false)}
+            className="px-3.5 py-2.5 rounded-xl text-base font-heading font-bold"
+            style={{ color: "var(--vb-primary)" }}
+          >
+            Diagnose My Doubt
+          </Link>
+          <Link
             href="/ask"
             onClick={() => setMobileOpen(false)}
             className="px-3.5 py-2.5 rounded-xl text-base font-medium"
-            style={{ color: "var(--vb-primary)" }}
+            style={{ color: "var(--vb-ink)" }}
           >
             Try Your Own Question
           </Link>

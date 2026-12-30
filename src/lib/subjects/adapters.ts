@@ -439,7 +439,7 @@ const speedDistanceTimeAdapter: SubjectAdapter = {
       `${text} ${hint ?? ""}`
     ),
   validateAndSolve: (text) => {
-    const dM = text.match(/(\d+(?:\.\d+)?)\s*(km|kilometres?|kilometers?|metres?|meters?|కి\.మీ|కిలోమీటర్ల?|మీటర్ల?|m(?![A-Za-z]))/i);
+    const dM = text.match(/(\d+(?:\.\d+)?)\s*(km(?!\/)|kilometres?|kilometers?|metres?|meters?|కి\.మీ|కిలోమీటర్ల?|మీటర్ల?|m(?![A-Za-z/]))/i);
     const tM = text.match(/(\d+(?:\.\d+)?)\s*(hours?|hrs?|minutes?|mins?|min|seconds?|secs?|గంటల?|నిమిషా?ల?|సెకన్ల?|h(?![A-Za-z])|s(?![A-Za-z]))/i);
     const vM = text.match(/(\d+(?:\.\d+)?)\s*(km\/h|kmph|m\/s)/i);
 

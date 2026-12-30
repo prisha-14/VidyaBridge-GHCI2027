@@ -361,8 +361,8 @@ export function ContentStudio() {
               type="text"
               value={expectedAnswer}
               onChange={(e) => setExpectedAnswer(e.target.value)}
-              placeholder="Expected answer (auto-verified when supported)"
-              className="rounded-xl border px-3 py-2 text-xs w-64"
+              placeholder="Expected answer (auto-verified)"
+              className="rounded-xl border px-3 py-2 text-xs w-72 max-w-full"
               style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }}
             />
             {itemType === "question" && (
