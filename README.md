@@ -1,7 +1,8 @@
 # VidyaBridge — Same Wrong Answer. Different Reasons.
 
 **GHCI 2027 Hackathon (AnitaB.org India) · Round 2 Prototype**  
-*Problem Statement 2: Accessible Learning*
+*Problem Statement 2: Accessible Learning*  
+**Live Deployment:** [https://vidyabridge-prishaojha07-2253s-projects.vercel.app](https://vidyabridge-prishaojha07-2253s-projects.vercel.app) *(Gemini Live + Supabase Postgres/`pgvector`)*
 
 VidyaBridge is a multilingual, GenAI-powered learning platform designed for **engineering freshmen transitioning from Telugu-medium schooling to English-medium college** — starting with **Physics (Newton’s Laws of Motion)** in **English ↔ Telugu**.
 
@@ -21,9 +22,14 @@ Its core innovation is the **Counterfactual Learning Diagnostic Engine**: instea
   - `CONCEPT`: Empty vs. Loaded Cart SVG Simulator (`a = F_net / m`)
   - `VISUAL`: Interactive Free-Body Diagram Arrow Builder
   - `MATH` / `Q_COMP`: Step-by-step algebra & 4-box problem-dissection checklists
-- **Learning DNA Profile (`/profile`):** 6-dimension progress tracker with explicit sample counts (`n`), conservative updates, session history, and CSV/JSON exports.
-- **Teacher Insights & Human-in-the-Loop Review (`/teacher`):** Strict **`Real` vs `Demo` vs `Combined`** analytics filter (consent-gated for real learners), anonymized barrier chart, Review Queue for mixed-evidence diagnoses & student challenges, Teacher Override with audit notes, AI-suggested classroom action, and native Telugu glossary verification (`ai_draft` → `native_reviewed`).
-- **Accessibility (`Alt+A`):** `Noto Sans Telugu` paired with `line-height: 1.8` (no clipped *vattulu*), 100%–150% font scaling, Light/Dark/High-Contrast themes, dyslexia spacing, reduced motion, skip link, keyboard shortcuts (`1–4` MCQ selection, `Alt+A`), ARIA live regions, progressive TTS/STT with honest `te-IN` OS voice detection.
+- **Learning DNA Profile (`/profile`):** Multi-dimension progress tracker with explicit sample counts (`n`), conservative updates, session history, and CSV/JSON exports.
+- **Physics Playground (`/playground`):** Interactive force, friction, and mass sandbox letting learners explore `F_net = m · a` visually before or after diagnostics.
+- **Doubt Commons (`/doubts`):** Bilingual community doubt-sharing space backed by Supabase (`004_doubts.sql`).
+- **What If Lab & Teach-It-Back:** Toggle probe outcomes live inside the diagnostic engine (`WhatIfLab`) and reinforce mastery by explaining Newton’s Laws in your own words (`TeachItBack`, `/api/teach-back`).
+- **Knowledge Graph (`/learn`) & Research Notes (`/research`):** Interactive prerequisite concept map connecting Newton’s Laws plus transparent methodology & evaluation notes.
+- **Security & Abuse Protection (`src/lib/security/rate-limit.ts` + `003_security_rls.sql`):** API rate limiting and Supabase Row Level Security hardening.
+- **Teacher Insights & Human-in-the-Loop Review (`/teacher`):** Strict **`Real` vs `Demo` vs `Combined`** analytics filter (consent-gated for real learners), anonymized barrier chart & heatmap, Review Queue for mixed-evidence diagnoses & student challenges, Teacher Override with audit notes, AI-suggested classroom action, and native Telugu glossary verification (`ai_draft` → `native_reviewed`).
+- **Accessibility (`Alt+A`):** `Noto Sans Telugu` paired with `line-height: 1.8` (no clipped *vattulu*), genuine 100%–200% text scaling on mobile, Light/Dark/High-Contrast themes, dyslexia spacing, reduced motion, skip link, keyboard shortcuts (`1–4` MCQ selection, `Alt+A`), ARIA live regions, progressive TTS/STT with honest `te-IN` OS voice detection.
 - **Offline PWA Support:** Lean vanilla Service Worker (`public/sw.js`) + IndexedDB (`idb`) downloadable lesson packs (passage, glossary, verified probes, curated interventions) with idempotent reconnect sync (`/api/sync/offline`).
 
 ---
@@ -44,7 +50,11 @@ Open [http://localhost:3000](http://localhost:3000).
 1. Copy `.env.example` to `.env.local` and fill in:
    - `GEMINI_API_KEY` (from Google AI Studio)
    - `NEXT_PUBLIC_SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` (from Supabase)
-2. Run [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql) once in the Supabase SQL Editor.
+2. Run all migrations in order in the Supabase SQL Editor:
+   - [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql)
+   - [`supabase/migrations/002_phase1_schema_sync.sql`](supabase/migrations/002_phase1_schema_sync.sql)
+   - [`supabase/migrations/003_security_rls.sql`](supabase/migrations/003_security_rls.sql)
+   - [`supabase/migrations/004_doubts.sql`](supabase/migrations/004_doubts.sql)
 3. Seed the OpenStax Ch. 5 corpus (generates Gemini embeddings automatically when `GEMINI_API_KEY` is set):
    ```bash
    npm run db:seed
@@ -69,7 +79,7 @@ npm run build       # Production Next.js build
 1. Push this repository to GitHub (`.env.local` and `.data/` are gitignored).
 2. Import the repo into Vercel (single Next.js project — no separate backend server needed).
 3. Add `GEMINI_API_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` as Vercel environment variables.
-4. Deploy. Run `supabase/migrations/001_init.sql` + `npm run db:seed` against your production Supabase project.
+4. Deploy. Run migrations `001`–`004` in `supabase/migrations/` + `npm run db:seed` against your production Supabase project.
 
 ---
 

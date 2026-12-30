@@ -25,7 +25,7 @@ const STORY_STEPS = [
     titleTe: "ఒక తప్పు సమాధానం",
     copyEn: "She answers 8 m/s² on Newton’s 2nd Law. Traditional tests mark zero and move on.",
     copyTe: "ఆమె 8 మీ/సె² అని రాస్తుంది. సాధారణ పరీక్ష సున్నా మార్కులు ఇచ్చి ఆగిపోతుంది.",
-    accent: "#C2273D",
+    accent: "var(--vb-crimson)",
   },
   {
     titleEn: "Controlled check",
@@ -46,7 +46,7 @@ const STORY_STEPS = [
     titleTe: "స్వతంత్ర పరిష్కారం",
     copyEn: "With new numbers in English and zero hints, Lakshmi solves it confidently on her own.",
     copyTe: "సూచనలు లేకుండా కొత్త ఇంగ్లీష్ ప్రశ్నను లక్ష్మి స్వయంగా సాధిస్తుంది.",
-    accent: "#087F5B",
+    accent: "var(--vb-sage)",
   },
 ];
 

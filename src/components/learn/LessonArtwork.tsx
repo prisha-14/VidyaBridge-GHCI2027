@@ -40,10 +40,10 @@ export function LessonArtwork({ lessonId }: { lessonId: string }) {
           <circle cx="130" cy="104" r="16" fill="#FFFFFF" />
           <circle cx="162" cy="100" r="14" fill="#FFFFFF" opacity="0.9" />
           {/* Action / Reaction arrows */}
-          <line x1="78" y1="54" x2="78" y2="26" stroke="#087F5B" strokeWidth="3.5" strokeLinecap="round" />
-          <polygon points="78,22 71,34 85,34" fill="#087F5B" />
-          <line x1="182" y1="58" x2="182" y2="86" stroke="#C2273D" strokeWidth="3.5" strokeLinecap="round" />
-          <polygon points="182,90 175,78 189,78" fill="#C2273D" />
+          <line x1="78" y1="54" x2="78" y2="26" stroke="var(--vb-sage)" strokeWidth="3.5" strokeLinecap="round" />
+          <polygon points="78,22 71,34 85,34" fill="var(--vb-sage)" />
+          <line x1="182" y1="58" x2="182" y2="86" stroke="var(--vb-crimson)" strokeWidth="3.5" strokeLinecap="round" />
+          <polygon points="182,90 175,78 189,78" fill="var(--vb-crimson)" />
           {/* Rocket flame */}
           <path d="M119 78 Q130 102 141 78 Z" fill="#F59E0B" />
           <path d="M124 78 Q130 92 136 78 Z" fill="#FDE68A" />
@@ -67,11 +67,11 @@ export function LessonArtwork({ lessonId }: { lessonId: string }) {
       <svg viewBox="0 0 260 120" className="w-full h-full max-w-[260px]" aria-hidden="true">
         <line x1="18" y1="92" x2="242" y2="92" stroke="#C7C3F7" strokeWidth="4" strokeLinecap="round" strokeDasharray="7 6" />
         {/* Friction left arrow */}
-        <line x1="88" y1="60" x2="34" y2="60" stroke="#C2273D" strokeWidth="4.5" strokeLinecap="round" />
-        <polygon points="34,60 47,52 47,68" fill="#C2273D" />
+        <line x1="88" y1="60" x2="34" y2="60" stroke="var(--vb-crimson)" strokeWidth="4.5" strokeLinecap="round" />
+        <polygon points="34,60 47,52 47,68" fill="var(--vb-crimson)" />
         {/* Push right arrow */}
-        <line x1="172" y1="60" x2="230" y2="60" stroke="#087F5B" strokeWidth="4.5" strokeLinecap="round" />
-        <polygon points="230,60 217,52 217,68" fill="#087F5B" />
+        <line x1="172" y1="60" x2="230" y2="60" stroke="var(--vb-sage)" strokeWidth="4.5" strokeLinecap="round" />
+        <polygon points="230,60 217,52 217,68" fill="var(--vb-sage)" />
         {/* Cart */}
         <rect x="90" y="34" width="80" height="44" rx="12" fill="#5B4CF0" />
         <rect x="98" y="42" width="64" height="10" rx="4" fill="#8B5CF6" opacity="0.65" />

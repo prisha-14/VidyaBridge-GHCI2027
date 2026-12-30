@@ -97,7 +97,7 @@ export function HeroScene() {
                   style={{
                     animationDelay: s.delay,
                     backgroundColor: "var(--vb-surface)",
-                    color: "#C2273D",
+                    color: "var(--vb-crimson)",
                     boxShadow: "0 6px 16px -6px rgba(21,23,43,0.16)",
                   }}
                 >
@@ -152,9 +152,9 @@ export function HeroScene() {
               animate={{ x: [0, -3, 0] }}
               transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}
             >
-              <line x1="164" y1="48" x2="96" y2="48" stroke="#C2273D" strokeWidth="4.5" strokeLinecap="round" />
-              <polygon points="96,48 110,40 110,56" fill="#C2273D" />
-              <text x="128" y="34" textAnchor="middle" fontSize="13" fontWeight="700" fill="#C2273D">
+              <line x1="164" y1="48" x2="96" y2="48" stroke="var(--vb-crimson)" strokeWidth="4.5" strokeLinecap="round" />
+              <polygon points="96,48 110,40 110,56" fill="var(--vb-crimson)" />
+              <text x="128" y="34" textAnchor="middle" fontSize="13" fontWeight="700" fill="var(--vb-crimson)">
                 10 N friction
               </text>
             </motion.g>
@@ -164,9 +164,9 @@ export function HeroScene() {
               animate={{ x: [0, 4, 0] }}
               transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
             >
-              <line x1="256" y1="48" x2="356" y2="48" stroke="#087F5B" strokeWidth="4.5" strokeLinecap="round" />
-              <polygon points="356,48 342,40 342,56" fill="#087F5B" />
-              <text x="308" y="34" textAnchor="middle" fontSize="13" fontWeight="700" fill="#087F5B">
+              <line x1="256" y1="48" x2="356" y2="48" stroke="var(--vb-sage)" strokeWidth="4.5" strokeLinecap="round" />
+              <polygon points="356,48 342,40 342,56" fill="var(--vb-sage)" />
+              <text x="308" y="34" textAnchor="middle" fontSize="13" fontWeight="700" fill="var(--vb-sage)">
                 30 N push
               </text>
             </motion.g>
@@ -229,7 +229,7 @@ export function HeroScene() {
                   style={{
                     animationDelay: s.delay,
                     backgroundColor: "var(--vb-surface)",
-                    color: "#C2273D",
+                    color: "var(--vb-crimson)",
                     boxShadow: "0 6px 16px -6px rgba(21,23,43,0.16)",
                   }}
                 >

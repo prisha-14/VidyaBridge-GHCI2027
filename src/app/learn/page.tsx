@@ -365,8 +365,8 @@ function LearnHubInner() {
             <div className="lg:hidden vb-card p-3">{renderSidebarContent()}</div>
           )}
 
-          {/* Compact section tabs for quick discoverability */}
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Learning hub sections">
+          {/* Compact section tabs for quick mobile/tablet switching (sidebar handles desktop) */}
+          <div className="flex flex-wrap gap-2 lg:hidden" role="tablist" aria-label="Learning hub sections">
             {(
               [
                 ["lessons", "Lessons", BookOpen],
