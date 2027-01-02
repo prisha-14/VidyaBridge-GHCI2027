@@ -173,39 +173,73 @@ export function runGenericDiagnosis(params: {
       ? adapter.classifyError(params.understood.originalQuestion, params.studentAttempt!)
       : null);
 
-  // Build single-factor probe pool honoring native language (do NOT assume English barrier for Telugu-native questions!)
+  // Build single-factor probe pool honoring native language — EVERY variant is a real answerable question!
   const probePool = adapter
     ? adapter.generateVariants(params.understood.originalQuestion, params.understood.originalLanguage)
     : [
         {
           id: "var_gen_lang",
-          kind: params.understood.originalLanguage === "te" ? "english_equivalent" as const : "telugu_equivalent" as const,
-          changedFactor: params.understood.originalLanguage === "te" ? "Language → English" : "Language → Telugu",
-          keptConstant: "Same core reasoning goal",
-          prompt: `Re-read the question in ${params.understood.originalLanguage === "te" ? "plain English" : "natural Telugu"}.`,
-          language: params.understood.originalLanguage === "te" ? "en" as const : "te" as const,
-          validationStatus: "ai_draft" as const,
+          kind: params.understood.originalLanguage === "te" ? ("english_equivalent" as const) : ("telugu_equivalent" as const),
+          diagnosticObjective: "Separate language phrasing from core conceptual reasoning.",
           targetHypothesis: "LANG" as const,
+          changedFactor: params.understood.originalLanguage === "te" ? "Language → English" : "Language → Telugu",
+          preservedFactors: "Same conceptual reasoning goal.",
+          keptConstant: "Same conceptual reasoning goal.",
+          validationStatus: "ai_draft" as const,
+          questionText:
+            params.understood.originalLanguage === "te"
+              ? `In simple English, what is the main idea behind: "${params.understood.originalQuestion}"?`
+              : `సరళమైన తెలుగులో, ఈ ప్రశ్న ఏ ముఖ్య భావాన్ని అడుగుతోంది? "${params.understood.originalQuestion}"`,
+          prompt:
+            params.understood.originalLanguage === "te"
+              ? `In simple English, what is the main idea behind: "${params.understood.originalQuestion}"?`
+              : `సరళమైన తెలుగులో, ఈ ప్రశ్న ఏ ముఖ్య భావాన్ని అడుగుతోంది? "${params.understood.originalQuestion}"`,
+          language: params.understood.originalLanguage === "te" ? ("en" as const) : ("te" as const),
+          studentFriendlyInstruction:
+            params.understood.originalLanguage === "te"
+              ? "Let’s explain what this question asks in your own words."
+              : "ఈ ప్రశ్న ఏమి అడుగుతుందో మీ సొంత మాటల్లో చెప్పండి.",
+          studentFriendlyInstructionTe: "ఈ ప్రశ్న ఏమి అడుగుతుందో మీ సొంత మాటల్లో చెప్పండి.",
+          answerType: "text" as const,
+          lockTestedLanguage: params.understood.originalLanguage === "te",
         },
         {
           id: "var_gen_vocab",
           kind: "vocabulary_support" as const,
-          changedFactor: "Key technical term glosses added",
-          keptConstant: "Same core question and values",
-          prompt: "Check whether bilingual term definitions clarify what is being asked.",
-          language: "mixed" as const,
-          validationStatus: "ai_draft" as const,
+          diagnosticObjective: "Check whether bilingual term definitions unlock understanding of the concept.",
           targetHypothesis: "VOCAB" as const,
+          changedFactor: "Added word meanings",
+          preservedFactors: "Same open-ended question.",
+          keptConstant: "Same open-ended question.",
+          validationStatus: "ai_draft" as const,
+          questionText: params.understood.originalQuestion,
+          prompt: params.understood.originalQuestion,
+          language: "mixed" as const,
+          studentFriendlyInstruction: "Some words can be confusing. Look at their meanings, then tell me what you think.",
+          studentFriendlyInstructionTe: "కొన్ని పదాల అర్థాలు చూసి, మీ ఆలోచన చెప్పండి.",
+          answerType: "text" as const,
+          supportingGlossary: params.understood.technicalVocabulary.map((t) => ({
+            termEn: t.termEn,
+            termTe: t.termTe,
+            meaningEn: t.meaningEn,
+            meaningTe: t.meaningEn,
+          })),
         },
         {
           id: "var_gen_prereq",
           kind: "concept_prerequisite" as const,
-          changedFactor: "Isolated prerequisite concept check",
-          keptConstant: "Checks foundation without revealing final solution",
-          prompt: `Which prerequisite helps solve ${params.understood.concept}?`,
-          language: "en" as const,
-          validationStatus: "ai_draft" as const,
+          diagnosticObjective: "Check foundational concept familiarity before returning to the main question.",
           targetHypothesis: "PREREQ" as const,
+          changedFactor: "Foundational recall question",
+          preservedFactors: "Related prerequisite concept.",
+          keptConstant: "Related prerequisite concept.",
+          validationStatus: "ai_draft" as const,
+          questionText: `In one short sentence, what do you remember about ${params.understood.concept}?`,
+          prompt: `In one short sentence, what do you remember about ${params.understood.concept}?`,
+          language: "en" as const,
+          studentFriendlyInstruction: "Let’s quickly revisit something you may already know.",
+          studentFriendlyInstructionTe: "మీకు ఇప్పటికే తెలిసిన చిన్న విషయాన్ని మరోసారి చూద్దాం.",
+          answerType: "text" as const,
         },
       ];
 

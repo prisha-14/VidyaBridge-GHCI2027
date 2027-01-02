@@ -49,22 +49,50 @@ export async function POST(req: Request) {
           {
             id: "var_gen_lang",
             kind: understood.originalLanguage === "te" ? ("english_equivalent" as const) : ("telugu_equivalent" as const),
-            changedFactor: understood.originalLanguage === "te" ? "Language → English" : "Language → Telugu",
-            keptConstant: "Same core reasoning goal",
-            prompt: `Explain in your own words what this question is asking (${understood.originalLanguage === "te" ? "in plain English" : "in natural Telugu"}).`,
-            language: understood.originalLanguage === "te" ? ("en" as const) : ("te" as const),
-            validationStatus: "ai_draft" as const,
+            diagnosticObjective: "Separate language phrasing from core conceptual reasoning on open-ended questions.",
             targetHypothesis: "LANG" as const,
+            changedFactor: understood.originalLanguage === "te" ? "Language → English" : "Language → Telugu",
+            preservedFactors: "Same conceptual reasoning goal.",
+            keptConstant: "Same conceptual reasoning goal.",
+            validationStatus: "ai_draft" as const,
+            questionText:
+              understood.originalLanguage === "te"
+                ? `In simple English, what is the main idea behind: "${understood.originalQuestion}"?`
+                : `సరళమైన తెలుగులో, ఈ ప్రశ్న ఏ ముఖ్య భావాన్ని అడుగుతోంది? "${understood.originalQuestion}"`,
+            prompt:
+              understood.originalLanguage === "te"
+                ? `In simple English, what is the main idea behind: "${understood.originalQuestion}"?`
+                : `సరళమైన తెలుగులో, ఈ ప్రశ్న ఏ ముఖ్య భావాన్ని అడుగుతోంది? "${understood.originalQuestion}"`,
+            language: understood.originalLanguage === "te" ? ("en" as const) : ("te" as const),
+            studentFriendlyInstruction:
+              understood.originalLanguage === "te"
+                ? "Let’s explain what this question asks in your own words."
+                : "ఈ ప్రశ్న ఏమి అడుగుతుందో మీ సొంత మాటల్లో చెప్పండి.",
+            studentFriendlyInstructionTe: "ఈ ప్రశ్న ఏమి అడుగుతుందో మీ సొంత మాటల్లో చెప్పండి.",
+            answerType: "text" as const,
+            lockTestedLanguage: understood.originalLanguage === "te",
           },
           {
             id: "var_gen_vocab",
             kind: "vocabulary_support" as const,
-            changedFactor: "Key technical term glosses added",
-            keptConstant: "Same core question",
-            prompt: `With these key terms clarified (${understood.technicalVocabulary.map((t) => `${t.termEn}=${t.termTe}`).join(", ") || understood.concept}), what concept or formula applies here?`,
-            language: "mixed" as const,
-            validationStatus: "ai_draft" as const,
+            diagnosticObjective: "Check whether bilingual term definitions unlock understanding of the concept.",
             targetHypothesis: "VOCAB" as const,
+            changedFactor: "Added word meanings",
+            preservedFactors: "Same open-ended question.",
+            keptConstant: "Same open-ended question.",
+            validationStatus: "ai_draft" as const,
+            questionText: understood.originalQuestion,
+            prompt: understood.originalQuestion,
+            language: "mixed" as const,
+            studentFriendlyInstruction: "Some words can be confusing. Look at their meanings, then tell me what you think.",
+            studentFriendlyInstructionTe: "కొన్ని పదాల అర్థాలు చూసి, మీ ఆలోచన చెప్పండి.",
+            answerType: "text" as const,
+            supportingGlossary: understood.technicalVocabulary.map((t) => ({
+              termEn: t.termEn,
+              termTe: t.termTe,
+              meaningEn: t.meaningEn,
+              meaningTe: t.meaningEn,
+            })),
           },
         ];
 

@@ -310,13 +310,34 @@ export async function listRevisionItems(learnerId: string): Promise<RevisionSche
 
 /**
  * STRICT ZERO-LEAK SANITIZER:
- * Strips expectedAnswer, solution steps, and reassessment answers during active diagnosis!
+ * Strips expectedAnswer, solution steps, AND internal diagnostic instructions
+ * from student-facing probe payloads during active diagnosis!
  */
 export function sanitizeProbeForClient(v: CounterfactualVariantSpec | null) {
   if (!v) return null;
-  const { expectedAnswer: _ea, ...safe } = v;
-  void _ea;
-  return safe;
+  return {
+    id: v.id,
+    kind: v.kind,
+    questionText: v.questionText ?? v.prompt,
+    prompt: v.questionText ?? v.prompt,
+    language: v.language,
+    studentFriendlyInstruction: v.studentFriendlyInstruction,
+    studentFriendlyInstructionTe: v.studentFriendlyInstructionTe,
+    answerType: v.answerType ?? (typeof v.expectedAnswer === "number" ? "numeric" : "text"),
+    options: v.options,
+    expectedUnit: v.expectedUnit,
+    supportingGlossary: v.supportingGlossary,
+    accessibleDescription: v.accessibleDescription,
+    diagramData: v.diagramData,
+    hint: v.hint,
+    lockTestedLanguage: v.lockTestedLanguage,
+    // Keep changedFactor strictly inside technicalMeta for the collapsed judge view!
+    technicalMeta: {
+      changedFactor: v.changedFactor,
+      preservedFactors: v.preservedFactors ?? v.keptConstant,
+      diagnosticObjective: v.diagnosticObjective,
+    },
+  };
 }
 
 export function sanitizeReassessmentForClient(r: ServerReassessmentSpec | null) {

@@ -2,132 +2,186 @@
 
 import React, { Suspense, useRef, useState } from "react";
 import Link from "next/link";
+import { AnimatePresence, motion } from "framer-motion";
 import {
-  AlertTriangle,
   ArrowRight,
   BookOpen,
   CheckCircle2,
-  ClipboardCheck,
+  ChevronDown,
+  ChevronUp,
   FileUp,
-  HelpCircle,
   ImagePlus,
   Loader2,
   Mic,
   MicOff,
-  Network,
   RotateCcw,
-  ShieldAlert,
-  Sparkles,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { useSpeech } from "@/lib/speech/useSpeech";
-import { FULL_SUBJECT_MATRIX } from "@/lib/subjects/registry";
+import { VidyaAvatar, type VidyaMood } from "@/components/diagnose/VidyaAvatar";
+import { QuestionMediaViewer } from "@/components/diagnose/QuestionMediaViewer";
+import { AudioPlayer } from "@/components/speech/AudioPlayer";
+import { FULL_SUBJECT_MATRIX, type DiagramRenderData, type McqChoice, type SupportingGlossaryEntry } from "@/lib/subjects/registry";
+import { friendlyStageIntro, VIDYA_COPY, type UiLang } from "@/lib/i18n/vidya-copy";
 import type { UnderstoodQuestion } from "@/lib/diagnostic/question-understanding";
 import type { GenericDiagnosticOutcome } from "@/lib/diagnostic/generic-engine";
 import type { SolutionAnalysisResult } from "@/lib/diagnostic/solution-analyser";
-import type { CounterfactualVariantSpec } from "@/lib/subjects/registry";
 
 type DoubtMode = "diagnose" | "explain" | "practise";
+type SuretyLevel = "guessing" | "little" | "very";
 
 interface SafeProbe {
   id: string;
-  kind: CounterfactualVariantSpec["kind"];
-  changedFactor: string;
-  keptConstant: string;
-  prompt: string;
+  kind: string;
+  questionText: string;
   language: "en" | "te" | "mixed";
+  studentFriendlyInstruction: string;
+  studentFriendlyInstructionTe: string;
+  answerType: "numeric" | "mcq" | "text" | "derivation";
+  options?: McqChoice[];
   expectedUnit?: string;
-  hint?: string;
-  validationStatus: CounterfactualVariantSpec["validationStatus"];
-  targetHypothesis: CounterfactualVariantSpec["targetHypothesis"];
+  supportingGlossary?: SupportingGlossaryEntry[];
+  accessibleDescription?: string;
+  diagramData?: DiagramRenderData;
+  lockTestedLanguage?: boolean;
+  technicalMeta?: {
+    changedFactor: string;
+    preservedFactors: string;
+    diagnosticObjective: string;
+  };
 }
 
-interface GradedProbeFeedback {
-  variantId: string;
-  changedFactor: string;
+interface GradedStepLog {
+  questionNum: number;
+  questionShown: string;
+  submittedAnswer: string;
+  skipped: boolean;
   isCorrect: boolean;
-  gradeReason: string;
-  unitConversionApplied: boolean;
-  perceivedClarityRecorded: string | null;
+  friendlyNote: string;
+  technicalChanged?: string;
 }
 
-const SAMPLE_DOUBTS = [
-  { label: "Newton (తెలుగు)", text: "4 కిలోగ్రాముల బ్లాక్‌పై 28 న్యూటన్ల బలం మరియు 8 న్యూటన్ల ఘర్షణ పనిచేస్తున్నాయి. త్వరణం ఎంత?", attempt: "9" },
-  { label: "Ohm’s Law (Mixed)", text: "24 V battery కి 6 Ω resistor connect చేస్తే current ఎంత?", attempt: "144" },
-  { label: "Linear Eq (EN)", text: "Solve for x: 5x - 7 = 18", attempt: "2.2" },
-  { label: "Percent (తెలుగు)", text: "400 లో 15 శాతం ఎంత?", attempt: "6000" },
-  { label: "Arithmetic", text: "Calculate 84 / 7", attempt: "588" },
-  { label: "Conceptual (Bio)", text: "Why does osmosis occur across a semi-permeable membrane?", attempt: "" },
+const SAMPLE_CARDS: Array<{ label: string; labelTe: string; text: string; diagram?: DiagramRenderData }> = [
+  {
+    label: "Circuit problem",
+    labelTe: "సర్క్యూట్ లెక్క",
+    text: "24 V battery కి 6 Ω resistor connect చేస్తే current ఎంత?",
+    diagram: { kind: "circuit", voltageV: 24, resistanceOhm: 6, captionEn: "24 V battery with 6 Ω resistor", captionTe: "24 V బ్యాటరీ, 6 Ω నిరోధం" },
+  },
+  {
+    label: "Push & friction (తెలుగు)",
+    labelTe: "బలం & ఘర్షణ",
+    text: "4 కిలోగ్రాముల బ్లాక్‌పై 28 న్యూటన్ల బలం మరియు 8 న్యూటన్ల ఘర్షణ పనిచేస్తున్నాయి. త్వరణం ఎంత?",
+    diagram: { kind: "fbd", massKg: 4, pushN: 28, frictionN: 8, captionEn: "4 kg block with 28 N push and 8 N friction", captionTe: "4 kg పెట్టెపై 28 N బలం, 8 N ఘర్షణ" },
+  },
+  { label: "Find x (Algebra)", labelTe: "x విలువ", text: "Solve for x: 5x - 7 = 18" },
+  { label: "Percent (తెలుగు)", labelTe: "శాతం", text: "400 లో 15 శాతం ఎంత?" },
+  { label: "Speed & distance", labelTe: "వేగం & దూరం", text: "A bus travels 180 km in 3 hours. Find its average speed." },
+  { label: "Science concept", labelTe: "జీవశాస్త్ర ప్రశ్న", text: "Why does osmosis occur across a semi-permeable membrane?" },
 ];
+
+function mapSuretyToConfidence(s: SuretyLevel): { confidence: 1 | 3 | 5; isGuessed: boolean } {
+  if (s === "guessing") return { confidence: 1, isGuessed: true };
+  if (s === "very") return { confidence: 5, isGuessed: false };
+  return { confidence: 3, isGuessed: false };
+}
 
 function DiagnoseInner() {
   const { learner, announce } = useApp();
   const speech = useSpeech(1);
   const qFileRef = useRef<HTMLInputElement | null>(null);
-  const solFileRef = useRef<HTMLInputElement | null>(null);
+  const workFileRef = useRef<HTMLInputElement | null>(null);
 
+  const [uiLang, setUiLang] = useState<UiLang>("en");
+  const t = VIDYA_COPY[uiLang];
+
+  // Setup state
   const [mode, setMode] = useState<DoubtMode>("diagnose");
   const [questionText, setQuestionText] = useState("");
-  const [attemptedAnswer, setAttemptedAnswer] = useState("");
-  const [reasoning, setReasoning] = useState("");
-  const [confidence, setConfidence] = useState<1 | 2 | 3 | 4 | 5>(3);
-  const [isGuessed, setIsGuessed] = useState(false);
-  const [preferredLang, setPreferredLang] = useState<"te" | "bilingual" | "en">("bilingual");
-  const [sourceMaterial, setSourceMaterial] = useState("");
+  const [uploadedImageUrl, setUploadedImageUrl] = useState<string | null>(null);
+  const [uploadedAlt, setUploadedAlt] = useState<string>("");
+  const [sampleDiagram, setSampleDiagram] = useState<DiagramRenderData | null>(null);
 
-  // Optional Analyse My Solution steps
+  const [showAlreadyTried, setShowAlreadyTried] = useState(false);
+  const [attemptedAnswer, setAttemptedAnswer] = useState("");
   const [workingSteps, setWorkingSteps] = useState("");
   const [stepsFromOcr, setStepsFromOcr] = useState(false);
-  const [solutionResult, setSolutionResult] = useState<SolutionAnalysisResult | null>(null);
 
   const [extracting, setExtracting] = useState(false);
-  const [extractMsg, setExtractMsg] = useState<string | null>(null);
+  const [gentleNotice, setGentleNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  // Server-managed session state (ZERO expected answers stored in browser during active diagnosis!)
+  // Active server-managed session state
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [understood, setUnderstood] = useState<UnderstoodQuestion | null>(null);
-  const [outcome, setOutcome] = useState<(Omit<GenericDiagnosticOutcome, "nextRecommendedProbe" | "reassessment"> & { nextRecommendedProbe: SafeProbe | null; reassessment: { id: string; promptEn: string; promptTe: string; expectedUnit: string } | null }) | null>(null);
-  const [baselineGraded, setBaselineGraded] = useState<{ isCorrect: boolean | null; reason: string } | null>(null);
+  const [outcome, setOutcome] = useState<
+    | (Omit<GenericDiagnosticOutcome, "nextRecommendedProbe" | "reassessment"> & {
+        nextRecommendedProbe: SafeProbe | null;
+        reassessment: { id: string; promptEn: string; promptTe: string; expectedUnit: string } | null;
+      })
+    | null
+  >(null);
+  const [solutionResult, setSolutionResult] = useState<SolutionAnalysisResult | null>(null);
   const [teacherReviewId, setTeacherReviewId] = useState<string | null>(null);
 
-  // Actual answer submission state for controlled probe (NO self-reported correctness!)
-  const [probeAnswer, setProbeAnswer] = useState("");
-  const [probeReasoning, setProbeReasoning] = useState("");
-  const [probeConfidence, setProbeConfidence] = useState<1 | 2 | 3 | 4 | 5>(3);
-  const [probeGuessed, setProbeGuessed] = useState(false);
-  const [perceivedClarity, setPerceivedClarity] = useState<"clear" | "still_unclear" | undefined>(undefined);
-  const [gradedHistory, setGradedHistory] = useState<GradedProbeFeedback[]>([]);
+  // Active single-question interaction state
+  const [activeAnswer, setActiveAnswer] = useState("");
+  const [surety, setSurety] = useState<SuretyLevel>("little");
+  const [showWorkBox, setShowWorkBox] = useState(false);
+  const [stepReasoning, setStepReasoning] = useState("");
+  const [history, setHistory] = useState<GradedStepLog[]>([]);
+  const [lastSubmittedFeedback, setLastSubmittedFeedback] = useState<{
+    variantId: string;
+    isCorrect: boolean;
+    msg: string;
+  } | null>(null);
 
-  // Server-side Reassessment state
-  const [reassessInput, setReassessInput] = useState("");
-  const [reassessConfidence, setReassessConfidence] = useState<1 | 2 | 3 | 4 | 5>(4);
-  const [reassessGuessed, setReassessGuessed] = useState(false);
-  const [reassessResult, setReassessResult] = useState<{ passed: boolean; msg: string; scheduled: string[] } | null>(null);
-  const [graphSavedMsg, setGraphSavedMsg] = useState<string | null>(null);
-  const [showMatrix, setShowMatrix] = useState(false);
+  // Reassessment state
+  const [reassessAnswer, setReassessAnswer] = useState("");
+  const [reassessSurety, setReassessSurety] = useState<SuretyLevel>("little");
+  const [reassessResult, setReassessResult] = useState<{ passed: boolean; msg: string } | null>(null);
 
-  const handleExtract = async (file: File, target: "question" | "solution") => {
+  // Expandables (keep student view calm!)
+  const [showWhy, setShowWhy] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [showJudgeTech, setShowJudgeTech] = useState(false);
+
+  const handleFileUpload = async (file: File, purpose: "question" | "solution") => {
     setExtracting(true);
-    setExtractMsg(null);
-    setError(null);
+    setGentleNotice(null);
     try {
       const fd = new FormData();
       fd.append("file", file);
+      fd.append("purpose", purpose);
       const res = await fetch("/api/questions/extract", { method: "POST", body: fd });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Extraction failed.");
-      if (target === "question") {
-        setQuestionText(String(data.extractedText ?? "").trim());
-        setExtractMsg(`Extracted question from ${file.name}. Review or edit before starting.`);
+      if (!res.ok) throw new Error(data.error ?? "We couldn’t read that file clearly.");
+
+      if (purpose === "question") {
+        if (data.previewDataUrl) setUploadedImageUrl(data.previewDataUrl);
+        if (data.accessibleDescription) setUploadedAlt(data.accessibleDescription);
+        setSampleDiagram(null);
+        if (data.extractedText) setQuestionText(String(data.extractedText).trim());
+        setGentleNotice(
+          data.ocrUncertaintyNote
+            ? `Image attached! ${data.ocrUncertaintyNote}`
+            : uiLang === "te"
+              ? "చిత్రం సిద్ధంగా ఉంది. ప్రశ్నను ఒకసారి చూసి కొనసాగండి."
+              : "Picture attached! You can edit the text below if anything looks slightly off."
+        );
       } else {
         setWorkingSteps(String(data.extractedText ?? "").trim());
         setStepsFromOcr(true);
-        setExtractMsg(`Extracted handwritten steps from ${file.name}. Verify digits/symbols before analysing.`);
+        setShowWorkBox(true);
+        setShowAlreadyTried(true);
+        setGentleNotice(
+          uiLang === "te"
+            ? "మీ చేతిరాత జవాబును చదివాము. సంఖ్యలు సరైనవో ఒకసారి చూడండి."
+            : "Handwritten steps loaded — check that every number looks right."
+        );
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not extract text.");
+      setGentleNotice(err instanceof Error ? err.message : "Could not read that file — try typing the question directly.");
     } finally {
       setExtracting(false);
     }
@@ -136,20 +190,15 @@ function DiagnoseInner() {
   const handleStart = async (e: React.FormEvent) => {
     e.preventDefault();
     if (questionText.trim().length < 3) {
-      setError("Please enter or upload your question first.");
+      setGentleNotice(t.gentleMissingAnswer);
       return;
     }
     setLoading(true);
-    setError(null);
-    setSessionId(null);
-    setUnderstood(null);
-    setOutcome(null);
-    setBaselineGraded(null);
-    setSolutionResult(null);
-    setGradedHistory([]);
-    setTeacherReviewId(null);
+    setGentleNotice(null);
+    setHistory([]);
+    setLastSubmittedFeedback(null);
     setReassessResult(null);
-    setGraphSavedMsg(null);
+    setTeacherReviewId(null);
 
     try {
       const res = await fetch("/api/diagnose/understand", {
@@ -159,20 +208,16 @@ function DiagnoseInner() {
           learnerId: learner?.id ?? "anonymous_guest",
           mode,
           questionText: questionText.trim(),
-          sourceMaterial: sourceMaterial.trim() || undefined,
           studentAttempt: attemptedAnswer.trim() || undefined,
-          studentReasoning: reasoning.trim() || undefined,
-          confidence,
-          isGuessed,
+          studentReasoning: workingSteps.trim() || undefined,
           useAi: true,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Failed to understand question.");
+      if (!res.ok) throw new Error(data.error ?? "Let’s try that again in a moment.");
       setSessionId(data.sessionId);
       setUnderstood(data.understood);
       setOutcome(data.initialDiagnosis);
-      setBaselineGraded(data.baselineGraded ?? null);
 
       if (workingSteps.trim().length > 0) {
         const sRes = await fetch("/api/diagnose/solution", {
@@ -190,23 +235,24 @@ function DiagnoseInner() {
           setSolutionResult(sd.analysis);
         }
       }
-      announce("Question analyzed. Server-managed diagnostic session started.");
+      announce("Vidya has read your question.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not analyse doubt.");
+      setGentleNotice(err instanceof Error ? err.message : t.gentleRetry);
     } finally {
       setLoading(false);
     }
   };
 
-  /** Submits actual answer (or explicit skip) to server-side grader. ZERO client correctness booleans! */
-  const handleSubmitProbe = async (probe: SafeProbe, skipped: boolean) => {
+  const handleSubmitStep = async (probe: SafeProbe, skipped: boolean) => {
     if (!sessionId) return;
-    if (!skipped && probeAnswer.trim().length === 0) {
-      setError("Please enter your actual answer, or choose 'Skip / I am stuck' explicitly.");
+    if (!skipped && activeAnswer.trim().length === 0) {
+      setGentleNotice(t.gentleMissingAnswer);
       return;
     }
     setLoading(true);
-    setError(null);
+    setGentleNotice(null);
+    const { confidence, isGuessed } = mapSuretyToConfidence(surety);
+
     try {
       const res = await fetch("/api/diagnose/step", {
         method: "POST",
@@ -214,97 +260,100 @@ function DiagnoseInner() {
         body: JSON.stringify({
           sessionId,
           variantId: probe.id,
-          studentAnswer: skipped ? "" : probeAnswer.trim(),
+          studentAnswer: skipped ? "" : activeAnswer.trim(),
           skipped,
-          confidence: probeGuessed ? 1 : probeConfidence,
-          isGuessed: probeGuessed,
-          perceivedClarity,
-          reasoning: probeReasoning.trim() || undefined,
+          confidence,
+          isGuessed,
+          reasoning: stepReasoning.trim() || undefined,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Failed to grade answer.");
+      if (!res.ok) throw new Error(data.error ?? t.gentleRetry);
 
-      setGradedHistory((prev) => [
+      const isOk = Boolean(data.attemptGraded.isCorrect);
+      setHistory((prev) => [
         ...prev,
         {
-          variantId: probe.id,
-          changedFactor: probe.changedFactor,
-          isCorrect: data.attemptGraded.isCorrect,
-          gradeReason: data.attemptGraded.gradeReason,
-          unitConversionApplied: data.attemptGraded.unitConversionApplied,
-          perceivedClarityRecorded: data.attemptGraded.perceivedClarityRecorded,
+          questionNum: prev.length + 1,
+          questionShown: probe.questionText,
+          submittedAnswer: skipped ? (uiLang === "te" ? "తెలియదు" : "I’m still stuck") : activeAnswer.trim(),
+          skipped,
+          isCorrect: isOk,
+          friendlyNote: isOk
+            ? uiLang === "te"
+              ? "బాగుంది! అది సరైన సమాధానం."
+              : "Nice work — that’s correct."
+            : uiLang === "te"
+              ? "పర్వాలేదు. మరో విధంగా చూద్దాం."
+              : "That’s okay — let’s look at it another way.",
+          technicalChanged: probe.technicalMeta?.changedFactor,
         },
       ]);
+
+      setLastSubmittedFeedback({
+        variantId: probe.id,
+        isCorrect: isOk,
+        msg: isOk
+          ? uiLang === "te"
+            ? "బాగుంది! మీరు దీన్ని సరిగ్గా సాధించారు."
+            : "Nice work! You solved this version."
+          : t.gentleRetry,
+      });
+
       setOutcome(data.outcome);
       if (data.teacherReviewId) setTeacherReviewId(data.teacherReviewId);
-      setProbeAnswer("");
-      setProbeReasoning("");
-      setProbeGuessed(false);
-      setPerceivedClarity(undefined);
+      setActiveAnswer("");
+      setStepReasoning("");
+      setSurety("little");
+      setShowWorkBox(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Diagnostic evaluation failed.");
+      setGentleNotice(err instanceof Error ? err.message : t.gentleRetry);
     } finally {
       setLoading(false);
     }
   };
 
-  /** Server-side reassessment grading (persists DNA, readiness, and 1d/3d/7d spaced revision!) */
-  const handleServerReassess = async () => {
-    if (!sessionId || reassessInput.trim().length === 0) {
-      setError("Please enter your reassessment answer before verifying.");
+  const handleClarityFeedback = async (val: "clear" | "still_unclear") => {
+    setLastSubmittedFeedback((prev) =>
+      prev ? { ...prev, msg: val === "clear" ? (uiLang === "te" ? "ధన్యవాదాలు! ఇది ఉపయోగపడినందుకు సంతోషం." : "Thanks! Glad that felt clearer.") : (uiLang === "te" ? "ధన్యవాదాలు, మరో సరళమైన విధంగా చూపిస్తాను." : "Thanks — we’ll keep it even simpler.") } : prev
+    );
+  };
+
+  const handleReassess = async () => {
+    if (!sessionId || reassessAnswer.trim().length === 0) {
+      setGentleNotice(t.gentleMissingAnswer);
       return;
     }
     setLoading(true);
-    setError(null);
+    setGentleNotice(null);
+    const { confidence, isGuessed } = mapSuretyToConfidence(reassessSurety);
     try {
       const res = await fetch("/api/diagnose/reassess", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sessionId,
-          studentAnswer: reassessInput.trim(),
-          confidence: reassessGuessed ? 1 : reassessConfidence,
-          isGuessed: reassessGuessed,
+          studentAnswer: reassessAnswer.trim(),
+          confidence,
+          isGuessed,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Reassessment grading failed.");
+      if (!res.ok) throw new Error(data.error ?? t.gentleRetry);
       setReassessResult({
-        passed: data.isCorrect,
-        msg: `${data.gradeReason} ${data.note}`,
-        scheduled: data.spacedRevisionScheduled ?? [],
+        passed: Boolean(data.isCorrect),
+        msg: data.isCorrect
+          ? uiLang === "te"
+            ? "అద్భుతం! మీరు మీరే స్వయంగా సరిగ్గా సాధించారు."
+            : "Well done! You solved that on your own."
+          : uiLang === "te"
+            ? "మంచి ప్రయత్నం! పై వివరణను మరోసారి చూసి మళ్ళీ ప్రయత్నించండి."
+            : "Good try! Look through the explanation above and try once more whenever you’re ready.",
       });
-      announce(data.isCorrect ? "Verified independent transfer!" : "Needs more practice.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not grade reassessment.");
+      setGentleNotice(err instanceof Error ? err.message : t.gentleRetry);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleSaveToKnowledgeGraph = async () => {
-    if (!understood) return;
-    try {
-      const res = await fetch("/api/graph", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          subjectName: understood.subject,
-          topic: understood.topic,
-          labelEn: understood.concept,
-          labelTe: understood.technicalVocabulary[0]?.termTe ?? "",
-          explanationEn: understood.requiredReasoningSteps.join(" "),
-          prerequisites: understood.prerequisiteConcepts,
-          sourceRef: "Diagnose My Doubt submission",
-        }),
-      });
-      if (res.ok) {
-        const d = await res.json();
-        setGraphSavedMsg(`Saved canonical concept node (${d.canonicalId}) and prerequisites.`);
-      }
-    } catch {
-      setGraphSavedMsg("Offline — graph sync skipped.");
     }
   };
 
@@ -312,520 +361,857 @@ function DiagnoseInner() {
     setSessionId(null);
     setUnderstood(null);
     setOutcome(null);
-    setBaselineGraded(null);
     setSolutionResult(null);
-    setGradedHistory([]);
     setTeacherReviewId(null);
+    setHistory([]);
+    setActiveAnswer("");
+    setAttemptedAnswer("");
+    setWorkingSteps("");
+    setReassessAnswer("");
     setReassessResult(null);
-    setReassessInput("");
-    setGraphSavedMsg(null);
-    setError(null);
+    setLastSubmittedFeedback(null);
+    setGentleNotice(null);
+    setShowWhy(false);
+    setShowHistory(false);
   };
 
+  const activeProbe = outcome?.nextRecommendedProbe ?? null;
+  const showResults = Boolean(
+    understood && outcome && (mode === "explain" || !activeProbe)
+  );
+  const vidyaMood: VidyaMood = showResults && (reassessResult?.passed || outcome?.status === "no_barrier")
+    ? "celebrate"
+    : understood
+      ? "thinking"
+      : "welcome";
+
+  // Contextual placeholder — NEVER reveals the answer or scary math formats!
+  const answerPlaceholder =
+    activeProbe?.answerType === "text"
+      ? t.answerPlaceholderText
+      : activeProbe && /\bx\b/i.test(activeProbe.questionText) && /solve|value of x|విలువ/i.test(activeProbe.questionText)
+        ? t.answerPlaceholderX
+        : t.answerPlaceholderNum;
+
+  // Friendly explanation text (zero technical jargon!)
+  const friendlyConfusionText = (() => {
+    if (!outcome || !understood) return "";
+    if (outcome.needsTeacherReview) return t.askTeacherNote;
+    const h = outcome.primaryHypothesis;
+    if (h === "VOCAB") {
+      const term = understood.technicalVocabulary[0]?.termEn ?? "a key word";
+      return uiLang === "te"
+        ? `మీరు లెక్కను అర్థం చేసుకున్నారు. ‘${term}’ అనే పదం అర్థం కొంచెం గందరగోళంగా ఉండి ఉండవచ్చు.`
+        : `You handled the thinking well. A key word like ‘${term}’ may have made the question harder to read.`;
+    }
+    if (h === "LANG") {
+      return uiLang === "te"
+        ? "ప్రశ్నలోని వాక్య రచన కొంచెం కష్టంగా ఉండి ఉండవచ్చు — అసలు విషయం మీకు బాగా వస్తుంది."
+        : "The wording of the question may have gotten in the way — your core thinking is strong.";
+    }
+    if (h === "VISUAL") {
+      return uiLang === "te"
+        ? "చిత్రం చూసినప్పుడు మీకు స్పష్టంగా అర్థమైంది. ముందుగా చిన్న పటం వేసుకుంటే చాలా సులభం అవుతుంది."
+        : "Seeing a clear picture helped unlock this question. Sketching it first can make similar questions much easier.";
+    }
+    if (h === "MATH") {
+      return uiLang === "te"
+        ? "ప్రశ్న అర్థమైంది కానీ చిన్న లెక్క లేదా సూత్రం దగ్గర కొంచెం ఆగిపోయారు."
+        : "You understood what the question is asking, and just need a quick refresher on the calculation step.";
+    }
+    return uiLang === "te"
+      ? "మనమంతా కలిసి దీన్ని ఒక్కో చిన్న అడుగుతో స్పష్టంగా నేర్చుకుందాం."
+      : "Let’s rebuild the core idea together step by step with a simple example.";
+  })();
+
+  const hasDiagramOrImage = Boolean(uploadedImageUrl || sampleDiagram || activeProbe?.diagramData);
+
   return (
-    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8 w-full">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div className="space-y-2 max-w-2xl">
-          <p className="text-sm font-heading font-semibold" style={{ color: "var(--vb-primary)" }}>
-            Diagnose My Doubt
-          </p>
-          <h1
-            id="main-heading"
-            tabIndex={-1}
-            className="font-heading font-extrabold text-[2.1rem] sm:text-[2.85rem] leading-[1.06]"
-            style={{ color: "var(--vb-ink)" }}
-          >
-            Find out why you’re stuck — before we reveal the answer.
-          </h1>
-          <p className="text-[16px] leading-relaxed" style={{ color: "var(--vb-ink-muted)" }}>
-            Every check requires an actual submitted answer graded strictly on the server. Perceived clarity is recorded separately and never counts as proof of correctness.
-          </p>
+    <main className="max-w-4xl mx-auto px-4 sm:px-6 py-7 sm:py-11 space-y-6 w-full">
+      {/* Top Language Selector Bar (Interface language kept separate from tested question language!) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          className="inline-flex p-1 rounded-2xl"
+          style={{ backgroundColor: "var(--vb-surface-muted)" }}
+          role="group"
+          aria-label="Interface language"
+        >
+          {(
+            [
+              ["en", "English"],
+              ["te", "తెలుగు"],
+              ["bilingual", "EN + తెలుగు"],
+            ] as const
+          ).map(([code, lbl]) => (
+            <button
+              key={code}
+              type="button"
+              aria-pressed={uiLang === code}
+              onClick={() => setUiLang(code)}
+              className="px-3.5 py-1.5 rounded-xl text-xs font-heading font-semibold cursor-pointer transition-colors"
+              style={{
+                backgroundColor: uiLang === code ? "var(--vb-surface)" : "transparent",
+                color: uiLang === code ? "var(--vb-primary)" : "var(--vb-ink-muted)",
+              }}
+            >
+              {lbl}
+            </button>
+          ))}
         </div>
 
-        <button type="button" onClick={() => setShowMatrix((v) => !v)} className="vb-btn-secondary text-xs shrink-0 self-start md:self-auto">
-          <ClipboardCheck className="w-4 h-4" />
-          Supported adapters ({FULL_SUBJECT_MATRIX.length})
-        </button>
-      </div>
-
-      {showMatrix && (
-        <div className="vb-card p-4 overflow-x-auto text-xs">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b font-heading font-bold" style={{ borderColor: "var(--vb-border)" }}>
-                <th className="py-2 pr-4">Adapter</th>
-                <th className="py-2 pr-4">Subject</th>
-                <th className="py-2 pr-4">Verification</th>
-                <th className="py-2">Prior Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {FULL_SUBJECT_MATRIX.map((m) => (
-                <tr key={m.id} className="border-b last:border-b-0" style={{ borderColor: "var(--vb-border)" }}>
-                  <td className="py-2 pr-4 font-medium">{m.label}</td>
-                  <td className="py-2 pr-4">{m.subject}</td>
-                  <td className="py-2 pr-4" style={{ color: "var(--vb-success)" }}>{m.verified}</td>
-                  <td className="py-2">
-                    {m.hasCalibratedPriors ? "Heuristic Bayesian (uncalibrated — pending pilot)" : "Transparent evidence tally (uncalibrated)"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <div className="inline-flex flex-wrap gap-1 p-1.5 rounded-2xl" style={{ backgroundColor: "var(--vb-surface-muted)" }} role="group" aria-label="Choose learning goal">
-        {(
-          [
-            ["diagnose", "Find out why I am stuck"],
-            ["explain", "Explain the concept"],
-            ["practise", "Practise similar questions"],
-          ] as const
-        ).map(([m, lbl]) => (
-          <button
-            key={m}
-            type="button"
-            aria-pressed={mode === m}
-            onClick={() => setMode(m)}
-            className="px-4 py-2 rounded-xl text-sm font-heading font-semibold cursor-pointer"
-            style={{
-              backgroundColor: mode === m ? "var(--vb-surface)" : "transparent",
-              color: mode === m ? "var(--vb-primary)" : "var(--vb-ink-muted)",
-            }}
-          >
-            {lbl}
+        {understood && (
+          <button type="button" onClick={resetAll} className="vb-btn-ghost text-xs">
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+            {t.newQuestionBtn}
           </button>
-        ))}
+        )}
       </div>
 
+      {/* ══════════════ STAGE 0: WELCOME TO VIDYA ══════════════ */}
       {!understood && (
-        <form onSubmit={handleStart} className="vb-card p-6 sm:p-7 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="doubt-question" className="font-heading font-bold text-base">
-              1. Original Question (subject detected automatically)
-            </label>
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25 }}
+          className="space-y-6"
+        >
+          {/* Friendly Vidya greeting header */}
+          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-5 text-center sm:text-left">
+            <VidyaAvatar mood="welcome" size={84} />
+            <div className="space-y-1.5 pt-1">
+              <span className="vb-badge" style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-primary)" }}>
+                {t.badge}
+              </span>
+              <h1
+                id="main-heading"
+                tabIndex={-1}
+                className="font-heading font-extrabold text-[1.85rem] sm:text-[2.45rem] leading-[1.12]"
+                style={{ color: "var(--vb-ink)" }}
+              >
+                {t.welcomeTitle}
+              </h1>
+              <p className="text-[16px] leading-relaxed max-w-xl" style={{ color: "var(--vb-ink-muted)" }}>
+                {t.welcomeSubtitle}
+              </p>
+            </div>
+          </div>
+
+          {/* Simple goal pills */}
+          <div className="flex flex-wrap gap-2" role="group" aria-label="How can Vidya help?">
+            {(
+              [
+                ["diagnose", t.modeDiagnose],
+                ["explain", t.modeExplain],
+                ["practise", t.modePractise],
+              ] as const
+            ).map(([m, lbl]) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => setMode(m)}
+                className="px-4 py-2 rounded-2xl text-sm font-heading font-semibold cursor-pointer transition-all"
+                style={{
+                  backgroundColor: mode === m ? "var(--vb-primary)" : "var(--vb-surface)",
+                  color: mode === m ? "#FFFFFF" : "var(--vb-ink-muted)",
+                  boxShadow: "var(--vb-shadow-xs)",
+                }}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+
+          {/* Clean single-focus question card */}
+          <form onSubmit={handleStart} className="vb-card p-6 sm:p-8 space-y-5">
+            <div className="space-y-2.5">
+              <label htmlFor="vidya-q-input" className="font-heading font-bold text-base block">
+                {t.questionLabel}
+              </label>
+              <textarea
+                id="vidya-q-input"
+                rows={3}
+                value={questionText}
+                onChange={(e) => setQuestionText(e.target.value)}
+                placeholder={t.questionPlaceholder}
+                className="w-full rounded-2xl border p-4 text-[17px] leading-relaxed"
+                style={{ borderColor: "var(--vb-border-strong)", backgroundColor: "var(--vb-bg)", color: "var(--vb-ink)" }}
+              />
+            </div>
+
+            {/* Persistent preview of uploaded image or sample diagram right beside input! */}
+            {(uploadedImageUrl || sampleDiagram) && (
+              <QuestionMediaViewer
+                imageUrl={uploadedImageUrl}
+                diagramData={sampleDiagram}
+                altText={uploadedAlt}
+                uiLang={uiLang}
+              />
+            )}
+
+            {/* Friendly compact media buttons */}
             <div className="flex flex-wrap gap-2">
               {speech.hasStt && (
                 <button
                   type="button"
                   onClick={() => {
                     if (speech.listening) speech.stopListening();
-                    else speech.startListening(preferredLang === "en" ? "en-IN" : "te-IN", (t) => setQuestionText((prev) => `${prev} ${t}`.trim()));
+                    else speech.startListening(uiLang === "en" ? "en-IN" : "te-IN", (tx) => setQuestionText((prev) => `${prev} ${tx}`.trim()));
                   }}
-                  className="vb-btn-secondary min-h-9 py-1.5 px-3 text-xs"
+                  className="vb-btn-secondary text-sm min-h-10 py-2 px-4"
                 >
-                  {speech.listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                  {speech.listening ? "Stop" : "Voice"}
+                  {speech.listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  {speech.listening ? t.stopVoiceBtn : t.voiceBtn}
                 </button>
               )}
-              <input ref={qFileRef} type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleExtract(f, "question"); e.target.value = ""; }} />
-              <button type="button" disabled={extracting} onClick={() => qFileRef.current?.click()} className="vb-btn-secondary min-h-9 py-1.5 px-3 text-xs">
-                <ImagePlus className="w-3.5 h-3.5" /> Image OCR / PDF
+              <input
+                ref={qFileRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,application/pdf,.pdf"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleFileUpload(f, "question");
+                  e.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                disabled={extracting}
+                onClick={() => qFileRef.current?.click()}
+                className="vb-btn-secondary text-sm min-h-10 py-2 px-4"
+              >
+                {extracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
+                {extracting ? t.readingFile : t.uploadPhotoBtn}
               </button>
             </div>
-          </div>
 
-          <textarea
-            id="doubt-question"
-            rows={3}
-            value={questionText}
-            onChange={(e) => setQuestionText(e.target.value)}
-            placeholder="Paste or speak any question in English, తెలుగు, mixed, or Romanised Telugu…"
-            className="w-full rounded-2xl border p-4 text-base"
-            style={{ borderColor: "var(--vb-border-strong)", backgroundColor: "var(--vb-bg)" }}
-          />
-
-          <div className="flex flex-wrap gap-1.5 items-center text-xs">
-            <span className="font-heading font-semibold" style={{ color: "var(--vb-ink-muted)" }}>Try sample:</span>
-            {SAMPLE_DOUBTS.map((s) => (
-              <button key={s.label} type="button" onClick={() => { setQuestionText(s.text); setAttemptedAnswer(s.attempt); }} className="px-2.5 py-1 rounded-xl font-medium cursor-pointer" style={{ backgroundColor: "var(--vb-surface-muted)", color: "var(--vb-ink)" }}>
-                {s.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <label className="text-xs space-y-1">
-              <span className="font-semibold">2. Your Attempted Answer</span>
-              <input type="text" value={attemptedAnswer} onChange={(e) => setAttemptedAnswer(e.target.value)} placeholder="e.g., 9 or 4000 mA" className="w-full rounded-xl border px-3 py-2 text-sm" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }} />
-            </label>
-            <label className="text-xs space-y-1">
-              <span className="font-semibold">3. Explanation Language</span>
-              <select value={preferredLang} onChange={(e) => setPreferredLang(e.target.value as typeof preferredLang)} className="w-full rounded-xl border px-3 py-2 text-sm" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }}>
-                <option value="te">తెలుగు (Telugu)</option>
-                <option value="bilingual">Bilingual (EN + తెలుగు)</option>
-                <option value="en">English</option>
-              </select>
-            </label>
-            <label className="text-xs space-y-1">
-              <span className="font-semibold">4. Confidence: {confidence}/5</span>
-              <input type="range" min={1} max={5} value={confidence} onChange={(e) => setConfidence(Number(e.target.value) as 1 | 2 | 3 | 4 | 5)} className="vb-slider w-full mt-2" />
-            </label>
-            <div className="flex items-end pb-1">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                <input type="checkbox" checked={isGuessed} onChange={(e) => setIsGuessed(e.target.checked)} />
-                I guessed / not sure
-              </label>
-            </div>
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-4">
-            <label className="text-xs space-y-1">
-              <span className="font-semibold">5. Optional Reasoning</span>
-              <textarea rows={2} value={reasoning} onChange={(e) => setReasoning(e.target.value)} placeholder="e.g., I multiplied voltage and resistance / ఘర్షణ అంటే తెలియదు" className="w-full rounded-xl border p-3 text-sm" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }} />
-            </label>
-            <div className="text-xs space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold">6. Analyse My Solution (steps or handwriting)</span>
-                <input ref={solFileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleExtract(f, "solution"); e.target.value = ""; }} />
-                <button type="button" onClick={() => solFileRef.current?.click()} className="underline font-semibold cursor-pointer" style={{ color: "var(--vb-primary)" }}>
-                  <FileUp className="w-3 h-3 inline mr-1" />Upload handwriting
-                </button>
+            {/* Quick sample question chips */}
+            <div className="space-y-2 pt-1">
+              <p className="text-xs font-heading font-semibold" style={{ color: "var(--vb-ink-muted)" }}>
+                {t.sampleHeading}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {SAMPLE_CARDS.map((sc) => (
+                  <button
+                    key={sc.label}
+                    type="button"
+                    onClick={() => {
+                      setQuestionText(sc.text);
+                      setUploadedImageUrl(null);
+                      setSampleDiagram(sc.diagram ?? null);
+                      setGentleNotice(null);
+                    }}
+                    className="px-3.5 py-2 rounded-2xl text-xs font-semibold cursor-pointer transition-colors"
+                    style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-primary)" }}
+                  >
+                    {uiLang === "te" ? sc.labelTe : sc.label}
+                  </button>
+                ))}
               </div>
-              <textarea rows={2} value={workingSteps} onChange={(e) => { setWorkingSteps(e.target.value); setStepsFromOcr(false); }} placeholder={"Line 1: F_net = 28 + 8 = 36\nLine 2: a = 36 / 4 = 9"} className="w-full rounded-xl border p-3 text-sm font-mono-tech" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }} />
             </div>
-          </div>
 
-          <label className="text-xs space-y-1 block">
-            <span className="font-semibold">Optional Source Material / Textbook Excerpt</span>
-            <input type="text" value={sourceMaterial} onChange={(e) => setSourceMaterial(e.target.value)} placeholder="Paste relevant chapter text to ground the explanation…" className="w-full rounded-xl border px-3 py-2 text-sm" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }} />
-          </label>
+            {/* Optional collapsible "I already tried it" section (keeps first view clean!) */}
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setShowAlreadyTried((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-sm font-heading font-semibold cursor-pointer"
+                style={{ color: "var(--vb-ink-muted)" }}
+              >
+                {showAlreadyTried ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                {t.alreadyTriedToggle}
+              </button>
 
-          {extractMsg && <p className="text-xs font-medium px-3 py-2 rounded-xl" style={{ backgroundColor: "var(--vb-mint)", color: "var(--vb-success)" }}>{extractMsg}</p>}
-          {error && <p role="alert" className="text-xs font-medium px-3 py-2 rounded-xl" style={{ backgroundColor: "var(--vb-crimson-soft)", color: "var(--vb-crimson)" }}>{error}</p>}
+              {showAlreadyTried && (
+                <div className="mt-3 p-4 rounded-2xl space-y-3" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+                  <label className="block space-y-1 text-xs">
+                    <span className="font-semibold">{t.attemptedAnswerLabel}</span>
+                    <input
+                      type="text"
+                      value={attemptedAnswer}
+                      onChange={(e) => setAttemptedAnswer(e.target.value)}
+                      placeholder={t.attemptedAnswerPlaceholder}
+                      className="w-full rounded-xl border px-3.5 py-2.5 text-sm bg-white text-[#15172B]"
+                      style={{ borderColor: "var(--vb-border)" }}
+                    />
+                  </label>
+                  <div className="space-y-1 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold">{t.workingStepsLabel}</span>
+                      <input
+                        ref={workFileRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void handleFileUpload(f, "solution");
+                          e.target.value = "";
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => workFileRef.current?.click()}
+                        className="inline-flex items-center gap-1 font-semibold underline cursor-pointer"
+                        style={{ color: "var(--vb-primary)" }}
+                      >
+                        <FileUp className="w-3.5 h-3.5" />
+                        {t.uploadHandwritingBtn}
+                      </button>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={workingSteps}
+                      onChange={(e) => { setWorkingSteps(e.target.value); setStepsFromOcr(false); }}
+                      placeholder={t.workingStepsPlaceholder}
+                      className="w-full rounded-xl border p-3 text-sm bg-white text-[#15172B]"
+                      style={{ borderColor: "var(--vb-border)" }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
 
-          <button type="submit" disabled={loading} className="vb-btn-primary px-7 min-h-12 text-[15px]">
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-            {loading ? "Starting server-managed diagnosis…" : "Start Diagnosis"}
-          </button>
-        </form>
+            {/* Warm, supportive notice (no harsh red validation boxes!) */}
+            {gentleNotice && (
+              <p
+                role="status"
+                className="text-sm font-medium px-4 py-3 rounded-2xl"
+                style={{ backgroundColor: "var(--vb-peach)", color: "#7C2D12" }}
+              >
+                {gentleNotice}
+              </p>
+            )}
+
+            <button type="submit" disabled={loading} className="vb-btn-primary w-full sm:w-auto px-8 min-h-[54px] text-[16px]">
+              {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <ArrowRight className="w-5 h-5" />}
+              {loading ? t.startingBtn : t.startBtn}
+            </button>
+          </form>
+        </motion.div>
       )}
 
-      {understood && outcome && (
-        <section className="space-y-6" aria-live="polite">
-          <div className="vb-card p-6 space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <span className="vb-badge" style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-primary)" }}>
-                    {understood.subject} · {understood.topic}
-                  </span>
-                  <span className="vb-badge" style={{ backgroundColor: "var(--vb-surface-muted)", color: "var(--vb-ink)" }}>
-                    {understood.questionType} · {understood.originalLanguage}
-                  </span>
-                  <span className="vb-badge" style={{ backgroundColor: understood.validationStatus === "deterministically_verified" ? "var(--vb-mint)" : "var(--vb-peach)", color: understood.validationStatus === "deterministically_verified" ? "var(--vb-success)" : "var(--vb-amber)" }}>
-                    {understood.validationStatus.replace(/_/g, " ")}
-                  </span>
-                  <span className="vb-badge" style={{ backgroundColor: "var(--vb-surface-muted)", color: "var(--vb-ink-muted)" }}>
-                    {outcome.mode === "calibrated_bayesian"
-                      ? "Heuristic Bayesian (uncalibrated — pending pilot)"
-                      : "Transparent evidence tally (uncalibrated)"}
-                  </span>
-                </div>
-                <h2 className="font-heading font-bold text-2xl">{understood.concept}</h2>
-                <p className="text-sm" style={{ color: "var(--vb-ink-muted)" }}>{understood.originalQuestion}</p>
-                {baselineGraded && (
-                  <p className="text-xs font-medium" style={{ color: baselineGraded.isCorrect ? "var(--vb-success)" : "var(--vb-amber)" }}>
-                    Initial attempt graded on server: {baselineGraded.isCorrect === true ? "Correct" : baselineGraded.isCorrect === false ? "Incorrect" : "Unverified"} — {baselineGraded.reason}
-                  </p>
-                )}
-              </div>
-              <div className="flex gap-2">
-                <button type="button" onClick={() => void handleSaveToKnowledgeGraph()} className="vb-btn-secondary text-xs min-h-9 py-1.5 px-3">
-                  <Network className="w-3.5 h-3.5" /> Add to Knowledge Map
-                </button>
-                <button type="button" onClick={resetAll} className="vb-btn-ghost text-xs">
-                  <RotateCcw className="w-3.5 h-3.5" /> New doubt
-                </button>
-              </div>
-            </div>
-
-            {graphSavedMsg && <p className="text-xs font-medium" style={{ color: "var(--vb-success)" }}>{graphSavedMsg}</p>}
-
-            {understood.clarificationQuestions.length > 0 && (
-              <div className="rounded-2xl p-4 space-y-1.5 text-xs" style={{ backgroundColor: "var(--vb-peach)", color: "#7C2D12" }}>
-                <div className="font-heading font-bold flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4" /> Clarification needed before verifying
-                </div>
-                <ul className="list-disc list-inside space-y-0.5">
-                  {understood.clarificationQuestions.map((c) => <li key={c}>{c}</li>)}
-                </ul>
-              </div>
-            )}
-
-            {/* Answer & steps shown ONLY in Explain mode — strictly stripped by server in Diagnose mode! */}
-            {mode === "explain" && understood.expectedAnswer !== undefined && (
-              <div className="rounded-2xl p-4 text-sm space-y-1" style={{ backgroundColor: "var(--vb-mint)", color: "#065F46" }}>
-                <strong>Expected result:</strong> {understood.expectedAnswer}{understood.expectedUnit ? ` ${understood.expectedUnit}` : ""}
-                <ol className="list-decimal list-inside text-xs pt-1 space-y-0.5">
-                  {understood.requiredReasoningSteps.map((st, idx) => <li key={idx}>{st}</li>)}
-                </ol>
-              </div>
-            )}
-          </div>
-
-          {solutionResult && (
-            <div className="vb-card p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-heading font-bold text-lg flex items-center gap-2">
-                  <BookOpen className="w-5 h-5" style={{ color: "var(--vb-primary)" }} />
-                  Solution Step Analysis
-                </h3>
-                <span className="vb-badge" style={{ backgroundColor: solutionResult.errorCategory === "none" ? "var(--vb-mint)" : "var(--vb-peach)", color: solutionResult.errorCategory === "none" ? "var(--vb-success)" : "var(--vb-amber)" }}>
-                  {solutionResult.errorCategory.replace(/_/g, " ")}
-                  {solutionResult.firstIncorrectStep ? ` · first slip: step ${solutionResult.firstIncorrectStep}` : ""}
-                </span>
-              </div>
-              {solutionResult.ocrUncertaintyNote && (
-                <p className="text-xs px-3 py-2 rounded-xl" style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-primary)" }}>
-                  {solutionResult.ocrUncertaintyNote}
-                </p>
-              )}
-              <ol className="space-y-2 text-sm">
-                {solutionResult.structuredSteps.map((st) => (
-                  <li key={st.stepNumber} className="p-3 rounded-xl flex items-start justify-between gap-3" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
-                    <div>
-                      <span className="font-mono-tech font-bold mr-2">#{st.stepNumber}</span>
-                      <span>{st.text}</span>
-                      <p className="text-xs mt-1" style={{ color: "var(--vb-ink-muted)" }}>{st.feedback}</p>
-                    </div>
-                    {st.isCorrect === true && <CheckCircle2 className="w-4 h-4 text-[#087F5B] shrink-0" />}
-                    {st.isCorrect === false && <AlertTriangle className="w-4 h-4 text-[#D97706] shrink-0" />}
-                  </li>
-                ))}
-              </ol>
-              <p className="text-[11px]" style={{ color: "var(--vb-ink-muted)" }}>{solutionResult.fluencyNotice}</p>
-            </div>
-          )}
-
-          {/* Server-Evaluated Controlled Diagnostic Probe (ACTUAL answer input required!) */}
-          {outcome.nextRecommendedProbe && mode !== "explain" && (
-            <div className="vb-card p-6 space-y-4 border-2" style={{ borderColor: "var(--vb-primary)" }}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-heading font-bold text-lg flex items-center gap-2">
-                  <HelpCircle className="w-5 h-5" style={{ color: "var(--vb-primary)" }} />
-                  Controlled Check #{gradedHistory.length + 1} — Answer Evaluated on Server
-                </h3>
-                <span className="vb-badge" style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-primary)" }}>
-                  Changed: {outcome.nextRecommendedProbe.changedFactor}
-                </span>
-              </div>
-
-              <p className="text-base font-medium leading-relaxed">{outcome.nextRecommendedProbe.prompt}</p>
-              {outcome.nextRecommendedProbe.hint && (
-                <p className="text-xs px-3 py-2 rounded-xl" style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-primary)" }}>
-                  Support gloss: {outcome.nextRecommendedProbe.hint}
-                </p>
-              )}
-              <p className="text-xs" style={{ color: "var(--vb-ink-muted)" }}>
-                Kept identical: {outcome.nextRecommendedProbe.keptConstant}
-              </p>
-
-              {/* Actual answer input + optional reasoning + separate low-weight clarity feedback */}
-              <div className="grid sm:grid-cols-2 gap-3 pt-1">
-                <label className="text-xs space-y-1">
-                  <span className="font-semibold">
-                    Your Answer (required unless skipping)
-                    {outcome.nextRecommendedProbe.expectedUnit ? ` · e.g., number + ${outcome.nextRecommendedProbe.expectedUnit}` : ""}
-                  </span>
-                  <input
-                    type="text"
-                    value={probeAnswer}
-                    onChange={(e) => setProbeAnswer(e.target.value)}
-                    placeholder="Enter numeric value, unit, fraction (20/4), or equation (x=5)"
-                    className="w-full rounded-xl border px-3 py-2.5 text-sm"
-                    style={{ borderColor: "var(--vb-border-strong)", backgroundColor: "var(--vb-bg)" }}
-                  />
-                </label>
-                <label className="text-xs space-y-1">
-                  <span className="font-semibold">Optional reasoning</span>
-                  <input
-                    type="text"
-                    value={probeReasoning}
-                    onChange={(e) => setProbeReasoning(e.target.value)}
-                    placeholder="Show how you approached this version…"
-                    className="w-full rounded-xl border px-3 py-2.5 text-sm"
-                    style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }}
-                  />
-                </label>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-4 text-xs">
-                <label className="flex items-center gap-2">
-                  <span>Confidence: {probeConfidence}/5</span>
-                  <input type="range" min={1} max={5} value={probeConfidence} onChange={(e) => setProbeConfidence(Number(e.target.value) as 1 | 2 | 3 | 4 | 5)} className="vb-slider w-24" />
-                </label>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium">
-                  <input type="checkbox" checked={probeGuessed} onChange={(e) => setProbeGuessed(e.target.checked)} />
-                  I guessed
-                </label>
-                <div className="flex items-center gap-2">
-                  <span style={{ color: "var(--vb-ink-muted)" }}>Clarity feedback (does not prove correctness):</span>
-                  <button
-                    type="button"
-                    aria-pressed={perceivedClarity === "clear"}
-                    onClick={() => setPerceivedClarity(perceivedClarity === "clear" ? undefined : "clear")}
-                    className="px-2 py-1 rounded-lg border cursor-pointer"
-                    style={{ backgroundColor: perceivedClarity === "clear" ? "var(--vb-lavender)" : "transparent", borderColor: "var(--vb-border)" }}
-                  >
-                    Feels clearer
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={perceivedClarity === "still_unclear"}
-                    onClick={() => setPerceivedClarity(perceivedClarity === "still_unclear" ? undefined : "still_unclear")}
-                    className="px-2 py-1 rounded-lg border cursor-pointer"
-                    style={{ backgroundColor: perceivedClarity === "still_unclear" ? "var(--vb-peach)" : "transparent", borderColor: "var(--vb-border)" }}
-                  >
-                    Still unclear
-                  </button>
-                </div>
-              </div>
-
-              {error && <p role="alert" className="text-xs font-medium" style={{ color: "var(--vb-crimson)" }}>{error}</p>}
-
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => void handleSubmitProbe(outcome.nextRecommendedProbe!, false)}
-                  className="vb-btn-primary text-sm"
-                >
-                  {loading ? "Grading on server…" : "Submit Answer"}
-                </button>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => void handleSubmitProbe(outcome.nextRecommendedProbe!, true)}
-                  className="vb-btn-secondary text-sm"
-                >
-                  Skip / I am stuck
-                </button>
-              </div>
-            </div>
-          )}
-
-          {gradedHistory.length > 0 && (
-            <div className="vb-card p-5 space-y-2 text-xs">
-              <div className="font-heading font-bold uppercase" style={{ color: "var(--vb-ink-muted)" }}>
-                Server-Graded Attempt Log
-              </div>
-              {gradedHistory.map((g, i) => (
-                <div key={`${g.variantId}-${i}`} className="p-2.5 rounded-xl flex flex-wrap items-center justify-between gap-2" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
-                  <span>
-                    <strong>Check #{i + 1}</strong> ({g.changedFactor}) — {g.gradeReason}
-                    {g.unitConversionApplied ? " · equivalent unit converted" : ""}
-                    {g.perceivedClarityRecorded ? ` · clarity feedback: ${g.perceivedClarityRecorded}` : ""}
-                  </span>
-                  <span className="vb-badge" style={{ backgroundColor: g.isCorrect ? "var(--vb-mint)" : "var(--vb-peach)", color: g.isCorrect ? "var(--vb-success)" : "var(--vb-amber)" }}>
-                    {g.isCorrect ? "Verified correct" : "Not verified"}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="vb-card p-6 sm:p-7 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-heading font-extrabold text-2xl">What we discovered</h3>
-              <span className="vb-badge" style={{ backgroundColor: outcome.needsTeacherReview ? "var(--vb-peach)" : outcome.status === "insufficient" ? "var(--vb-lavender)" : "var(--vb-mint)", color: outcome.needsTeacherReview ? "var(--vb-amber)" : outcome.status === "insufficient" ? "var(--vb-primary)" : "var(--vb-success)" }}>
-                {outcome.needsTeacherReview && <ShieldAlert className="w-3.5 h-3.5" />}
-                {outcome.status === "insufficient" ? `Collecting checks (${outcome.probesCompleted}/2 min)` : outcome.status.replace(/_/g, " ")}
+      {/* ══════════════ STAGE 1+: CONVERSATIONAL SINGLE QUESTION AT A TIME ══════════════ */}
+      <AnimatePresence mode="wait">
+        {understood && outcome && activeProbe && mode !== "explain" && (
+          <motion.section
+            key={activeProbe.id}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.22 }}
+            className="space-y-5"
+            aria-live="polite"
+          >
+            {/* Adaptive Step Pill (never shows misleading fixed total!) */}
+            <div className="flex items-center justify-between gap-2 text-xs font-heading font-semibold" style={{ color: "var(--vb-primary)" }}>
+              <span>{t.questionStepLabel(history.length + 1)}</span>
+              <span className="h-1.5 w-28 rounded-full overflow-hidden" style={{ backgroundColor: "var(--vb-lavender)" }}>
+                <span className="block h-full rounded-full transition-all" style={{ width: `${Math.min(92, (history.length + 1) * 30)}%`, backgroundColor: "var(--vb-primary)" }} />
               </span>
             </div>
 
-            {teacherReviewId && (
-              <div className="rounded-2xl p-3.5 text-xs font-medium flex flex-wrap items-center justify-between gap-2" style={{ backgroundColor: "var(--vb-peach)", color: "#7C2D12" }}>
-                <span>Persistent teacher review record created (<code>{teacherReviewId}</code>) with your attempts, evidence, and uncertainty.</span>
-                <Link href="/teacher" className="underline font-bold">Open Teacher Queue</Link>
-              </div>
-            )}
-
-            <div className="grid sm:grid-cols-2 gap-4 text-sm">
-              <div className="rounded-2xl p-4 space-y-1.5" style={{ backgroundColor: "var(--vb-mint)" }}>
-                <div className="font-heading font-bold text-xs uppercase text-[#065F46]">What you already understand</div>
-                <p className="text-[#064E3B]">
-                  {outcome.whatWeDiscovered.alreadyUnderstand.length > 0 ? outcome.whatWeDiscovered.alreadyUnderstand.join(" · ") : "Still establishing strengths through verified answers."}
-                </p>
-              </div>
-              <div className="rounded-2xl p-4 space-y-1.5" style={{ backgroundColor: "var(--vb-peach)" }}>
-                <div className="font-heading font-bold text-xs uppercase text-[#9A3412]">Where you may be getting stuck</div>
-                <p className="text-[#7C2D12] font-medium">{outcome.whatWeDiscovered.whereStuck}</p>
-              </div>
-              <div className="rounded-2xl p-4 space-y-1.5" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
-                <div className="font-heading font-bold text-xs uppercase" style={{ color: "var(--vb-ink-muted)" }}>Why we think so</div>
-                <p className="text-xs leading-relaxed">{outcome.uncertaintyNote}</p>
-              </div>
-              <div className="rounded-2xl p-4 space-y-1.5" style={{ backgroundColor: "var(--vb-lavender)" }}>
-                <div className="font-heading font-bold text-xs uppercase" style={{ color: "var(--vb-primary)" }}>What we should practise next</div>
-                <p className="font-semibold text-[#312E81]">{outcome.intervention.title}</p>
-                <p className="font-telugu text-xs text-[#4338CA]" lang="te">{outcome.intervention.bilingualTip}</p>
+            {/* Vidya speaking bubble */}
+            <div className="flex items-center gap-4">
+              <VidyaAvatar mood={vidyaMood} size={68} />
+              <div className="rounded-3xl rounded-tl-md px-5 py-3.5 text-[15px] font-medium leading-relaxed" style={{ backgroundColor: "var(--vb-lavender)", color: "#1E1B4B" }}>
+                {uiLang === "te"
+                  ? activeProbe.studentFriendlyInstructionTe
+                  : uiLang === "bilingual"
+                    ? friendlyStageIntro(activeProbe.kind, "bilingual")
+                    : activeProbe.studentFriendlyInstruction}
               </div>
             </div>
 
-            {outcome.reassessment && (outcome.intervention.reassessmentReady || mode === "practise") && (
-              <div className="rounded-2xl p-5 space-y-3 border" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }}>
-                <div className="text-xs font-heading font-bold uppercase" style={{ color: "var(--vb-primary)" }}>
-                  Fresh Independent Reassessment (server-graded · different numbers · zero hints)
-                </div>
-                <p className="font-medium text-sm">
-                  {preferredLang === "te" ? outcome.reassessment.promptTe : outcome.reassessment.promptEn}
-                </p>
-                <div className="flex flex-wrap gap-2 items-center">
-                  <input
-                    type="text"
-                    value={reassessInput}
-                    onChange={(e) => setReassessInput(e.target.value)}
-                    placeholder={`Enter answer${outcome.reassessment.expectedUnit ? ` (e.g., ${outcome.reassessment.expectedUnit})` : ""}`}
-                    className="rounded-xl border px-3 py-2 text-sm flex-1 min-w-44"
-                    style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface)" }}
-                  />
-                  <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
-                    <input type="checkbox" checked={reassessGuessed} onChange={(e) => setReassessGuessed(e.target.checked)} />
-                    Guessed
-                  </label>
-                  <label className="text-xs flex items-center gap-1.5">
-                    <span>Conf {reassessConfidence}/5</span>
-                    <input type="range" min={1} max={5} value={reassessConfidence} onChange={(e) => setReassessConfidence(Number(e.target.value) as 1 | 2 | 3 | 4 | 5)} className="vb-slider w-20" />
-                  </label>
-                  <button type="button" disabled={loading} onClick={() => void handleServerReassess()} className="vb-btn-primary text-sm">
-                    Verify Independent Solve
+            {/* Post-submission gentle clarity feedback (optional, never graded as correctness!) */}
+            {lastSubmittedFeedback && (
+              <div className="rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm" style={{ backgroundColor: lastSubmittedFeedback.isCorrect ? "var(--vb-mint)" : "var(--vb-peach)", color: lastSubmittedFeedback.isCorrect ? "#064E3B" : "#7C2D12" }}>
+                <span className="font-medium">{lastSubmittedFeedback.msg}</span>
+                <div className="flex items-center gap-2 text-xs">
+                  <span>{t.easierQuestion}</span>
+                  <button type="button" onClick={() => void handleClarityFeedback("clear")} className="px-2.5 py-1 rounded-lg bg-white/85 text-[#15172B] font-semibold cursor-pointer">
+                    {t.easierYes}
+                  </button>
+                  <button type="button" onClick={() => void handleClarityFeedback("still_unclear")} className="px-2.5 py-1 rounded-lg bg-white/85 text-[#15172B] font-semibold cursor-pointer">
+                    {t.easierNo}
                   </button>
                 </div>
-                {reassessResult && (
-                  <div className="text-xs space-y-1">
-                    <p className="font-medium" style={{ color: reassessResult.passed ? "var(--vb-success)" : "var(--vb-amber)" }}>
-                      {reassessResult.msg}
-                    </p>
-                    {reassessResult.scheduled.length > 0 && (
-                      <p style={{ color: "var(--vb-ink-muted)" }}>
-                        Spaced retention checks scheduled: {reassessResult.scheduled.join(", ")} (view in Learning DNA → Continue Learning).
-                      </p>
+              </div>
+            )}
+
+            {/* Main Single-Question Card */}
+            <div className="vb-card p-6 sm:p-9 space-y-6">
+              {activeProbe.lockTestedLanguage && uiLang === "te" && activeProbe.language === "en" && (
+                <p className="text-xs px-3 py-2 rounded-xl" style={{ backgroundColor: "var(--vb-surface-muted)", color: "var(--vb-ink-muted)" }}>
+                  {t.englishOnlyNotice}
+                </p>
+              )}
+
+              {/* Persistent diagram / uploaded image right above or beside the question */}
+              {hasDiagramOrImage && (
+                <QuestionMediaViewer
+                  imageUrl={uploadedImageUrl}
+                  diagramData={activeProbe.diagramData ?? sampleDiagram}
+                  altText={activeProbe.accessibleDescription ?? uploadedAlt}
+                  uiLang={uiLang}
+                />
+              )}
+
+              {/* Large readable actual solvable question */}
+              <div className="space-y-3">
+                <p
+                  lang={activeProbe.language === "te" ? "te" : undefined}
+                  className={`font-heading font-bold text-[1.35rem] sm:text-[1.65rem] leading-[1.38] ${activeProbe.language === "te" ? "font-telugu" : ""}`}
+                  style={{ color: "var(--vb-ink)" }}
+                >
+                  {activeProbe.questionText}
+                </p>
+
+                <AudioPlayer
+                  compact
+                  label={t.listen}
+                  textEn={activeProbe.questionText}
+                  textTe={activeProbe.questionText}
+                  textMixed={activeProbe.questionText}
+                />
+              </div>
+
+              {/* Word meanings card (ONLY when this check provides vocabulary support!) */}
+              {activeProbe.supportingGlossary && activeProbe.supportingGlossary.length > 0 && (
+                <div className="rounded-2xl p-4 space-y-2.5" style={{ backgroundColor: "var(--vb-lavender)" }}>
+                  <p className="text-xs font-heading font-bold uppercase" style={{ color: "var(--vb-primary)" }}>
+                    {t.wordMeaningsTitle}
+                  </p>
+                  <div className="grid sm:grid-cols-2 gap-2.5">
+                    {activeProbe.supportingGlossary.map((g) => (
+                      <div key={g.termEn} className="rounded-xl bg-white p-3 text-xs space-y-0.5">
+                        <div className="font-bold text-[#15172B]">
+                          {g.termEn} · <span className="font-telugu text-[#5B4CF0]" lang="te">{g.termTe}</span>
+                        </div>
+                        <div className="text-[#596078]">{uiLang === "te" ? g.meaningTe : g.meaningEn}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Contextual SINGLE-PURPOSE Answer Input */}
+              <div className="space-y-3 pt-1">
+                <label htmlFor="vidya-step-answer" className="font-heading font-semibold text-base block">
+                  {activeProbe.answerType === "text" ? t.tellMeWhatYouThink : t.whatIsYourAnswer}
+                </label>
+
+                {activeProbe.answerType === "mcq" && activeProbe.options ? (
+                  <div className="grid sm:grid-cols-2 gap-2.5">
+                    {activeProbe.options.map((opt) => {
+                      const picked = activeAnswer === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={picked}
+                          onClick={() => setActiveAnswer(opt.id)}
+                          className="p-4 rounded-2xl text-left font-heading font-semibold text-base cursor-pointer transition-all"
+                          style={{
+                            backgroundColor: picked ? "var(--vb-lavender)" : "var(--vb-surface-muted)",
+                            boxShadow: picked ? "0 0 0 2.5px var(--vb-primary)" : "none",
+                          }}
+                        >
+                          {uiLang === "te" && opt.labelTe ? opt.labelTe : opt.labelEn}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : activeProbe.answerType === "text" ? (
+                  <div className="space-y-2">
+                    <textarea
+                      id="vidya-step-answer"
+                      rows={3}
+                      value={activeAnswer}
+                      onChange={(e) => setActiveAnswer(e.target.value)}
+                      placeholder={answerPlaceholder}
+                      className="w-full rounded-2xl border p-4 text-base"
+                      style={{ borderColor: "var(--vb-border-strong)", backgroundColor: "var(--vb-bg)" }}
+                    />
+                    {speech.hasStt && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (speech.listening) speech.stopListening();
+                          else speech.startListening(uiLang === "en" ? "en-IN" : "te-IN", (tx) => setActiveAnswer((p) => `${p} ${tx}`.trim()));
+                        }}
+                        className="vb-btn-secondary text-xs min-h-9 py-1.5 px-3"
+                      >
+                        {speech.listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                        {speech.listening ? t.stopVoiceBtn : t.voiceBtn}
+                      </button>
                     )}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2.5 max-w-sm">
+                    <input
+                      id="vidya-step-answer"
+                      type="text"
+                      value={activeAnswer}
+                      onChange={(e) => setActiveAnswer(e.target.value)}
+                      placeholder={answerPlaceholder}
+                      className="flex-1 rounded-2xl border px-4 py-3.5 text-lg font-medium"
+                      style={{ borderColor: "var(--vb-border-strong)", backgroundColor: "var(--vb-bg)" }}
+                    />
+                    {activeProbe.expectedUnit && (
+                      <span
+                        className="px-4 py-3.5 rounded-2xl font-heading font-bold text-base shrink-0"
+                        style={{ backgroundColor: "var(--vb-surface-muted)", color: "var(--vb-primary)" }}
+                      >
+                        {activeProbe.expectedUnit}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Simple optional 3-button "How sure are you?" */}
+              <div className="space-y-2">
+                <p className="text-xs font-heading font-semibold" style={{ color: "var(--vb-ink-muted)" }}>
+                  {t.howSureLabel}
+                </p>
+                <div className="flex flex-wrap gap-2" role="group" aria-label={t.howSureLabel}>
+                  {(
+                    [
+                      ["guessing", `😕 ${t.sureGuessing}`],
+                      ["little", `🤔 ${t.sureLittle}`],
+                      ["very", `😊 ${t.sureVery}`],
+                    ] as const
+                  ).map(([val, lbl]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      aria-pressed={surety === val}
+                      onClick={() => setSurety(val)}
+                      className="px-3.5 py-2 rounded-2xl text-xs font-semibold cursor-pointer transition-all"
+                      style={{
+                        backgroundColor: surety === val ? "var(--vb-lavender)" : "var(--vb-surface-muted)",
+                        color: surety === val ? "var(--vb-primary)" : "var(--vb-ink)",
+                        boxShadow: surety === val ? "0 0 0 2px var(--vb-primary)" : "none",
+                      }}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Collapsible "Show how I solved it" */}
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setShowWorkBox((v) => !v)}
+                  className="inline-flex items-center gap-1 text-xs font-heading font-semibold cursor-pointer"
+                  style={{ color: "var(--vb-ink-muted)" }}
+                >
+                  {showWorkBox ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                  {t.showWorkToggle}
+                </button>
+                {showWorkBox && (
+                  <textarea
+                    rows={2}
+                    value={stepReasoning}
+                    onChange={(e) => setStepReasoning(e.target.value)}
+                    placeholder={t.workingStepsPlaceholder}
+                    className="mt-2 w-full rounded-2xl border p-3 text-sm"
+                    style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-bg)" }}
+                  />
+                )}
+              </div>
+
+              {gentleNotice && (
+                <p role="status" className="text-sm font-medium px-4 py-3 rounded-2xl" style={{ backgroundColor: "var(--vb-peach)", color: "#7C2D12" }}>
+                  {gentleNotice}
+                </p>
+              )}
+
+              {/* One clear primary button + gentle "I'm still stuck" option */}
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void handleSubmitStep(activeProbe, false)}
+                  className="vb-btn-primary px-7 min-h-[52px] text-[15px]"
+                >
+                  {loading ? t.checkingAnswer : t.submitAnswer}
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void handleSubmitStep(activeProbe, true)}
+                  className="vb-btn-secondary min-h-[52px] px-5 text-[15px]"
+                >
+                  {t.stillStuck}
+                </button>
+              </div>
+            </div>
+          </motion.section>
+        )}
+
+        {/* ══════════════ STAGE 2: SIMPLE 4-SECTION RESULTS ══════════════ */}
+        {understood && outcome && showResults && (
+          <motion.section
+            key="results"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
+            className="space-y-6"
+          >
+            {/* Friendly Vidya heading */}
+            <div className="flex items-center gap-4">
+              <VidyaAvatar mood={vidyaMood} size={76} />
+              <div className="space-y-1">
+                <h2 className="font-heading font-extrabold text-[1.8rem] sm:text-[2.2rem]" style={{ color: "var(--vb-ink)" }}>
+                  {t.resultsHeading}
+                </h2>
+                <p className="text-sm" style={{ color: "var(--vb-ink-muted)" }}>
+                  {understood.originalQuestion}
+                </p>
+              </div>
+            </div>
+
+            {hasDiagramOrImage && (
+              <QuestionMediaViewer
+                imageUrl={uploadedImageUrl}
+                diagramData={sampleDiagram}
+                altText={uploadedAlt}
+                uiLang={uiLang}
+              />
+            )}
+
+            {/* 1. What you're doing well + 2. What might be confusing you */}
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div className="rounded-3xl p-6 space-y-2" style={{ backgroundColor: "var(--vb-mint)" }}>
+                <h3 className="font-heading font-bold text-base text-[#065F46]">{t.doingWell}</h3>
+                <p className="text-sm leading-relaxed text-[#064E3B]">
+                  {outcome.whatWeDiscovered.alreadyUnderstand.length > 0
+                    ? outcome.whatWeDiscovered.alreadyUnderstand.join(" · ")
+                    : uiLang === "te"
+                      ? "మీరు ప్రయత్నించి మీ ఆలోచనలను పంచుకున్నందుకు ధన్యవాదాలు — అదే మొదటి విజయం!"
+                      : "You stayed with the question and tried it honestly — that gives us a great place to build from."}
+                </p>
+              </div>
+
+              <div className="rounded-3xl p-6 space-y-2" style={{ backgroundColor: "var(--vb-peach)" }}>
+                <h3 className="font-heading font-bold text-base text-[#9A3412]">{t.mightConfuse}</h3>
+                <p className="text-sm leading-relaxed text-[#7C2D12] font-medium">
+                  {friendlyConfusionText}
+                </p>
+                {teacherReviewId && (
+                  <Link href="/teacher" className="inline-flex items-center gap-1 text-xs font-bold underline pt-1 text-[#9A3412]">
+                    {t.askTeacherBtn} <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                )}
+              </div>
+            </div>
+
+            {/* 3. Let's understand it together */}
+            <div className="vb-card p-6 sm:p-7 space-y-4">
+              <div className="flex items-center gap-2">
+                <BookOpen className="w-5 h-5" style={{ color: "var(--vb-primary)" }} />
+                <h3 className="font-heading font-bold text-xl">{t.learnTogether}</h3>
+              </div>
+
+              <p className="font-heading font-bold text-base" style={{ color: "var(--vb-primary)" }}>
+                {outcome.intervention.title}
+              </p>
+
+              <ol className="space-y-2 text-sm leading-relaxed">
+                {(mode === "explain" && understood.requiredReasoningSteps.length > 0
+                  ? understood.requiredReasoningSteps
+                  : outcome.intervention.steps
+                ).map((step, idx) => (
+                  <li key={idx} className="flex gap-3 p-3 rounded-2xl" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+                    <span className="font-heading font-bold shrink-0" style={{ color: "var(--vb-primary)" }}>{idx + 1}.</span>
+                    <span>{step}</span>
+                  </li>
+                ))}
+              </ol>
+
+              <p className="font-telugu text-sm leading-relaxed" lang="te" style={{ color: "var(--vb-primary)" }}>
+                {outcome.intervention.bilingualTip}
+              </p>
+
+              <AudioPlayer
+                compact
+                label={t.listen}
+                textEn={`${outcome.intervention.title}. ${outcome.intervention.steps.join(" ")}`}
+                textTe={outcome.intervention.bilingualTip}
+                textMixed={`${outcome.intervention.title}. ${outcome.intervention.bilingualTip}`}
+              />
+
+              {solutionResult && (
+                <div className="pt-3 border-t space-y-2" style={{ borderColor: "var(--vb-border)" }}>
+                  <p className="text-xs font-heading font-bold" style={{ color: "var(--vb-ink-muted)" }}>
+                    {uiLang === "te" ? "మీరు పంపిన అడుగులపై సూచన:" : "Feedback on your steps:"}
+                  </p>
+                  <p className="text-sm">{solutionResult.errorSummary}</p>
+                  {solutionResult.ocrUncertaintyNote && (
+                    <p className="text-xs" style={{ color: "var(--vb-primary)" }}>{solutionResult.ocrUncertaintyNote}</p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* 4. Try a question on your own */}
+            {outcome.reassessment && (
+              <div className="vb-card p-6 sm:p-7 space-y-4 border-2" style={{ borderColor: "var(--vb-lavender)" }}>
+                <h3 className="font-heading font-bold text-xl">{t.tryOnYourOwn}</h3>
+                <p
+                  lang={uiLang === "te" ? "te" : undefined}
+                  className={`font-heading font-bold text-lg leading-snug ${uiLang === "te" ? "font-telugu" : ""}`}
+                >
+                  {uiLang === "te" ? outcome.reassessment.promptTe : outcome.reassessment.promptEn}
+                </p>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <input
+                    type="text"
+                    value={reassessAnswer}
+                    onChange={(e) => setReassessAnswer(e.target.value)}
+                    placeholder={t.answerPlaceholderNum}
+                    className="rounded-2xl border px-4 py-3 text-base w-48"
+                    style={{ borderColor: "var(--vb-border-strong)", backgroundColor: "var(--vb-bg)" }}
+                  />
+                  {outcome.reassessment.expectedUnit && (
+                    <span className="px-3.5 py-3 rounded-2xl font-heading font-bold text-sm" style={{ backgroundColor: "var(--vb-surface-muted)", color: "var(--vb-primary)" }}>
+                      {outcome.reassessment.expectedUnit}
+                    </span>
+                  )}
+                  <button type="button" disabled={loading} onClick={() => void handleReassess()} className="vb-btn-primary px-6 min-h-12 text-sm">
+                    {t.submitAnswer}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-2 text-xs">
+                  {(
+                    [
+                      ["guessing", `😕 ${t.sureGuessing}`],
+                      ["little", `🤔 ${t.sureLittle}`],
+                      ["very", `😊 ${t.sureVery}`],
+                    ] as const
+                  ).map(([val, lbl]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      aria-pressed={reassessSurety === val}
+                      onClick={() => setReassessSurety(val)}
+                      className="px-3 py-1.5 rounded-xl font-medium cursor-pointer"
+                      style={{
+                        backgroundColor: reassessSurety === val ? "var(--vb-lavender)" : "var(--vb-surface-muted)",
+                        color: reassessSurety === val ? "var(--vb-primary)" : "var(--vb-ink)",
+                      }}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+
+                {reassessResult && (
+                  <div className="rounded-2xl p-4 flex items-center gap-2.5 text-sm font-medium" style={{ backgroundColor: reassessResult.passed ? "var(--vb-mint)" : "var(--vb-peach)", color: reassessResult.passed ? "#064E3B" : "#7C2D12" }}>
+                    {reassessResult.passed && <CheckCircle2 className="w-5 h-5 shrink-0" />}
+                    <span>{reassessResult.msg}</span>
                   </div>
                 )}
               </div>
             )}
 
-            <div className="flex flex-wrap gap-3 pt-1">
-              <Link href="/profile" className="vb-btn-secondary text-sm">
-                Continue Learning &amp; DNA <ArrowRight className="w-4 h-4" />
-              </Link>
-              <Link href="/learn?tab=graph" className="vb-btn-ghost text-sm">
-                Open Knowledge Map
-              </Link>
+            {/* Plain-language "Why do you think this?" & "Your previous answers" */}
+            <div className="space-y-2.5">
+              <button type="button" onClick={() => setShowWhy((v) => !v)} className="inline-flex items-center gap-1.5 text-sm font-heading font-semibold cursor-pointer" style={{ color: "var(--vb-primary)" }}>
+                {showWhy ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                {t.whyDoYouThink}
+              </button>
+              {showWhy && (
+                <div className="rounded-2xl p-4 text-sm space-y-1.5" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+                  {outcome.whatWeDiscovered.whyWeThinkSo.map((line, i) => (
+                    <p key={i}>• {line}</p>
+                  ))}
+                </div>
+              )}
+
+              {history.length > 0 && (
+                <div>
+                  <button type="button" onClick={() => setShowHistory((v) => !v)} className="inline-flex items-center gap-1.5 text-sm font-heading font-semibold cursor-pointer" style={{ color: "var(--vb-ink-muted)" }}>
+                    {showHistory ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    {t.previousAnswersTitle} ({history.length})
+                  </button>
+                  {showHistory && (
+                    <ul className="mt-2 space-y-2 text-xs">
+                      {history.map((h) => (
+                        <li key={h.questionNum} className="p-3 rounded-2xl flex flex-wrap justify-between gap-2" style={{ backgroundColor: "var(--vb-surface-muted)" }}>
+                          <span><strong>{t.questionStepLabel(h.questionNum)}:</strong> {h.questionShown} → <em>{h.submittedAnswer}</em></span>
+                          <span style={{ color: h.isCorrect ? "var(--vb-success)" : "var(--vb-amber)" }}>{h.friendlyNote}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
             </div>
+          </motion.section>
+        )}
+      </AnimatePresence>
+
+      {/* ══════════════ SEPARATE TECHNICAL VIEW FOR JUDGES & TEACHERS ══════════════ */}
+      <footer className="pt-8 border-t" style={{ borderColor: "var(--vb-border)" }}>
+        <button
+          type="button"
+          onClick={() => setShowJudgeTech((v) => !v)}
+          className="inline-flex items-center gap-1.5 text-xs font-heading font-semibold cursor-pointer"
+          style={{ color: "var(--vb-ink-muted)" }}
+        >
+          {showJudgeTech ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          {t.howItWorksToggle}
+        </button>
+
+        {showJudgeTech && (
+          <div className="mt-3 vb-card p-5 space-y-3 text-xs">
+            <p style={{ color: "var(--vb-ink-muted)" }}>
+              VidyaBridge keeps internal diagnostic logic strictly separated from the student experience. Every submitted answer is graded server-side against an authoritative session record (expected answers never reach the browser during active diagnosis).
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b font-heading font-bold" style={{ borderColor: "var(--vb-border)" }}>
+                    <th className="py-1.5 pr-4">Topic Adapter</th>
+                    <th className="py-1.5 pr-4">Subject</th>
+                    <th className="py-1.5 pr-4">Verification</th>
+                    <th className="py-1.5">Evidence Model</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {FULL_SUBJECT_MATRIX.map((m) => (
+                    <tr key={m.id} className="border-b last:border-b-0" style={{ borderColor: "var(--vb-border)" }}>
+                      <td className="py-1.5 pr-4">{m.label}</td>
+                      <td className="py-1.5 pr-4">{m.subject}</td>
+                      <td className="py-1.5 pr-4">{m.verified}</td>
+                      <td className="py-1.5">{m.hasCalibratedPriors ? "Heuristic Bayesian (uncalibrated)" : "Transparent evidence tally"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {sessionId && (
+              <p className="font-mono-tech opacity-75">
+                session={sessionId} · mode={outcome?.mode ?? "n/a"} · status={outcome?.status ?? "active"} · teacherReview={teacherReviewId ?? "none"}
+              </p>
+            )}
           </div>
-        </section>
-      )}
+        )}
+      </footer>
     </main>
   );
 }
 
 export default function DiagnosePage() {
   return (
-    <Suspense fallback={<main className="max-w-6xl mx-auto p-8 text-sm">Loading Diagnose My Doubt…</main>}>
+    <Suspense fallback={<main className="max-w-4xl mx-auto p-8 text-sm">Loading Vidya…</main>}>
       <DiagnoseInner />
     </Suspense>
   );

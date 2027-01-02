@@ -50,10 +50,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Variant not found in session." }, { status: 404 });
     }
 
-    // Require an actual answer unless the student explicitly skipped / said they are stuck
+    // Require an actual answer unless the student explicitly skipped / tapped "I'm still stuck"
     if (!body.skipped && body.studentAnswer.trim().length === 0) {
       return NextResponse.json(
-        { error: "Please submit an actual answer, or choose 'Skip / I am stuck' explicitly." },
+        { error: "Take your time! Enter an answer or tap 'I’m still stuck' if you need help." },
         { status: 400 }
       );
     }
@@ -191,7 +191,7 @@ export async function POST(req: Request) {
   } catch (err) {
     if (err instanceof z.ZodError) {
       return NextResponse.json(
-        { error: `Invalid or disallowed payload fields: ${err.issues[0]?.message ?? "strict validation failed"}` },
+        { error: "Oops, something wasn’t quite right with that submission. Please try again!" },
         { status: 400 }
       );
     }
