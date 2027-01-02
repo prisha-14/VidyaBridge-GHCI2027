@@ -431,7 +431,7 @@ function DiagnoseInner() {
       {/* Top Language Selector Bar (Interface language kept separate from tested question language!) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
-          className="inline-flex p-1 rounded-2xl"
+          className="inline-flex flex-wrap p-1 rounded-2xl max-w-full"
           style={{ backgroundColor: "var(--vb-surface-muted)" }}
           role="group"
           aria-label="Interface language"
@@ -591,7 +591,7 @@ function DiagnoseInner() {
               <p className="text-xs font-heading font-semibold" style={{ color: "var(--vb-ink-muted)" }}>
                 {t.sampleHeading}
               </p>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {SAMPLE_CARDS.map((sc) => (
                   <button
                     key={sc.label}
@@ -602,7 +602,7 @@ function DiagnoseInner() {
                       setSampleDiagram(sc.diagram ?? null);
                       setGentleNotice(null);
                     }}
-                    className="px-3.5 py-2 rounded-2xl text-xs font-semibold cursor-pointer transition-colors"
+                    className="px-3.5 py-2 rounded-2xl text-xs font-semibold cursor-pointer transition-colors text-center"
                     style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-primary)" }}
                   >
                     {uiLang === "te" ? sc.labelTe : sc.label}
@@ -678,7 +678,7 @@ function DiagnoseInner() {
               <p
                 role="status"
                 className="text-sm font-medium px-4 py-3 rounded-2xl"
-                style={{ backgroundColor: "var(--vb-peach)", color: "#7C2D12" }}
+                style={{ backgroundColor: "var(--vb-peach)", color: "var(--vb-peach-ink)" }}
               >
                 {gentleNotice}
               </p>
@@ -715,7 +715,7 @@ function DiagnoseInner() {
             {/* Vidya speaking bubble */}
             <div className="flex items-center gap-4">
               <VidyaAvatar mood={vidyaMood} size={68} />
-              <div className="rounded-3xl rounded-tl-md px-5 py-3.5 text-[15px] font-medium leading-relaxed" style={{ backgroundColor: "var(--vb-lavender)", color: "#1E1B4B" }}>
+              <div className="rounded-3xl rounded-tl-md px-5 py-3.5 text-[15px] font-medium leading-relaxed" style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-lavender-ink)" }}>
                 {uiLang === "te"
                   ? activeProbe.studentFriendlyInstructionTe
                   : uiLang === "bilingual"
@@ -726,7 +726,7 @@ function DiagnoseInner() {
 
             {/* Post-submission gentle clarity feedback (optional, never graded as correctness!) */}
             {lastSubmittedFeedback && (
-              <div className="rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm" style={{ backgroundColor: lastSubmittedFeedback.isCorrect ? "var(--vb-mint)" : "var(--vb-peach)", color: lastSubmittedFeedback.isCorrect ? "#064E3B" : "#7C2D12" }}>
+              <div className="rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm" style={{ backgroundColor: lastSubmittedFeedback.isCorrect ? "var(--vb-mint)" : "var(--vb-peach)", color: lastSubmittedFeedback.isCorrect ? "var(--vb-mint-ink)" : "var(--vb-peach-ink)" }}>
                 <span className="font-medium">{lastSubmittedFeedback.msg}</span>
                 <div className="flex items-center gap-2 text-xs">
                   <span>{t.easierQuestion}</span>
@@ -771,6 +771,7 @@ function DiagnoseInner() {
                 <AudioPlayer
                   compact
                   label={t.listen}
+                  defaultLanguage={activeProbe.language === "te" ? "te-IN" : activeProbe.language === "en" ? "en-IN" : "te-en"}
                   textEn={activeProbe.questionText}
                   textTe={activeProbe.questionText}
                   textMixed={activeProbe.questionText}
@@ -926,7 +927,7 @@ function DiagnoseInner() {
               </div>
 
               {gentleNotice && (
-                <p role="status" className="text-sm font-medium px-4 py-3 rounded-2xl" style={{ backgroundColor: "var(--vb-peach)", color: "#7C2D12" }}>
+                <p role="status" className="text-sm font-medium px-4 py-3 rounded-2xl" style={{ backgroundColor: "var(--vb-peach)", color: "var(--vb-peach-ink)" }}>
                   {gentleNotice}
                 </p>
               )}
@@ -988,8 +989,8 @@ function DiagnoseInner() {
             {/* 1. What you're doing well + 2. What might be confusing you */}
             <div className="grid sm:grid-cols-2 gap-4">
               <div className="rounded-3xl p-6 space-y-2" style={{ backgroundColor: "var(--vb-mint)" }}>
-                <h3 className="font-heading font-bold text-base text-[#065F46]">{t.doingWell}</h3>
-                <p className="text-sm leading-relaxed text-[#064E3B]">
+                <h3 className="font-heading font-bold text-base" style={{ color: "var(--vb-mint-heading)" }}>{t.doingWell}</h3>
+                <p className="text-sm leading-relaxed" style={{ color: "var(--vb-mint-ink)" }}>
                   {outcome.whatWeDiscovered.alreadyUnderstand.length > 0
                     ? outcome.whatWeDiscovered.alreadyUnderstand.join(" · ")
                     : uiLang === "te"
@@ -999,12 +1000,12 @@ function DiagnoseInner() {
               </div>
 
               <div className="rounded-3xl p-6 space-y-2" style={{ backgroundColor: "var(--vb-peach)" }}>
-                <h3 className="font-heading font-bold text-base text-[#9A3412]">{t.mightConfuse}</h3>
-                <p className="text-sm leading-relaxed text-[#7C2D12] font-medium">
+                <h3 className="font-heading font-bold text-base" style={{ color: "var(--vb-peach-heading)" }}>{t.mightConfuse}</h3>
+                <p className="text-sm leading-relaxed font-medium" style={{ color: "var(--vb-peach-ink)" }}>
                   {friendlyConfusionText}
                 </p>
                 {teacherReviewId && (
-                  <Link href="/teacher" className="inline-flex items-center gap-1 text-xs font-bold underline pt-1 text-[#9A3412]">
+                  <Link href="/teacher" className="inline-flex items-center gap-1 text-xs font-bold underline pt-1" style={{ color: "var(--vb-peach-heading)" }}>
                     {t.askTeacherBtn} <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 )}
@@ -1113,7 +1114,7 @@ function DiagnoseInner() {
                 </div>
 
                 {reassessResult && (
-                  <div className="rounded-2xl p-4 flex items-center gap-2.5 text-sm font-medium" style={{ backgroundColor: reassessResult.passed ? "var(--vb-mint)" : "var(--vb-peach)", color: reassessResult.passed ? "#064E3B" : "#7C2D12" }}>
+                  <div className="rounded-2xl p-4 flex items-center gap-2.5 text-sm font-medium" style={{ backgroundColor: reassessResult.passed ? "var(--vb-mint)" : "var(--vb-peach)", color: reassessResult.passed ? "var(--vb-mint-ink)" : "var(--vb-peach-ink)" }}>
                     {reassessResult.passed && <CheckCircle2 className="w-5 h-5 shrink-0" />}
                     <span>{reassessResult.msg}</span>
                   </div>
@@ -1160,15 +1161,20 @@ function DiagnoseInner() {
 
       {/* ══════════════ SEPARATE TECHNICAL VIEW FOR JUDGES & TEACHERS ══════════════ */}
       <footer className="pt-8 border-t" style={{ borderColor: "var(--vb-border)" }}>
-        <button
-          type="button"
-          onClick={() => setShowJudgeTech((v) => !v)}
-          className="inline-flex items-center gap-1.5 text-xs font-heading font-semibold cursor-pointer"
-          style={{ color: "var(--vb-ink-muted)" }}
-        >
-          {showJudgeTech ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          {t.howItWorksToggle}
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setShowJudgeTech((v) => !v)}
+            className="inline-flex items-center gap-1.5 text-xs font-heading font-semibold cursor-pointer"
+            style={{ color: "var(--vb-ink-muted)" }}
+          >
+            {showJudgeTech ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            {t.howItWorksToggle}
+          </button>
+          <Link href="/ask" className="text-xs font-heading font-semibold underline underline-offset-4" style={{ color: "var(--vb-primary)" }}>
+            {uiLang === "te" ? "పూర్తి బహుళ-సబ్జెక్ట్ ప్రశ్న విశ్లేషకుడు →" : "Open full multi-subject analyser →"}
+          </Link>
+        </div>
 
         {showJudgeTech && (
           <div className="mt-3 vb-card p-5 space-y-3 text-xs">

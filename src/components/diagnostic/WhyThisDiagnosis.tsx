@@ -90,11 +90,11 @@ export function WhyThisDiagnosis({
             </ul>
           </div>
 
-          <div className="rounded-xl p-3.5" style={{ backgroundColor: "var(--vb-peach)", color: "#15172B" }}>
+          <div className="rounded-xl p-3.5" style={{ backgroundColor: "var(--vb-peach)", color: "var(--vb-peach-ink)" }}>
             <strong>What remains uncertain:</strong> {report.remainingUncertainty}
           </div>
 
-          <div className="rounded-xl p-3.5" style={{ backgroundColor: "var(--vb-mint)", color: "#064E3B" }}>
+          <div className="rounded-xl p-3.5" style={{ backgroundColor: "var(--vb-mint)", color: "var(--vb-mint-ink)" }}>
             <strong>Recommended next step:</strong> {report.recommendedNextAction}
           </div>
 

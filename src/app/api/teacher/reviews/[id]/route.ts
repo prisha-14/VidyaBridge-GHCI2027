@@ -19,11 +19,9 @@ export async function PATCH(
   const target = reviews.find((r) => r.id === id);
   if (!target) return NextResponse.json({ error: "Review item not found" }, { status: 404 });
 
-  if (target.sessionId) {
-    const sess = await store.getSession(target.sessionId);
-    const authErr = requireTeacherForRealData(req, sess?.dataOrigin);
-    if (authErr) return authErr;
-  }
+  const sess = target.sessionId ? await store.getSession(target.sessionId) : null;
+  const authErr = requireTeacherForRealData(req, sess?.dataOrigin ?? target.dataOrigin);
+  if (authErr) return authErr;
 
   try {
     const body = ResolveReviewSchema.parse(await req.json());

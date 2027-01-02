@@ -59,7 +59,7 @@ export default function AudioPreviewPage() {
           Listen &amp; compare narrator voices
         </h1>
         <p className="text-[16px]" style={{ color: "var(--vb-ink-muted)" }}>
-          Generated with Gemini 3.8 Flash TTS using your existing API key. Please listen directly before finalizing the default voice.
+          Sample bilingual narration generated with Gemini 3.8 Flash TTS in Indian English, Telugu, and classroom code-switching.
         </p>
       </div>
 

@@ -341,7 +341,7 @@ function CompareDemoInner() {
 
         {/* Clean 3-mode segmented switcher */}
         <div
-          className="inline-flex p-1.5 rounded-2xl shrink-0 self-start md:self-auto"
+          className="inline-flex flex-wrap p-1.5 rounded-2xl max-w-full self-start md:self-auto"
           style={{ backgroundColor: "var(--vb-surface-muted)" }}
           role="group"
           aria-label="Diagnostic mode"
@@ -740,12 +740,12 @@ function CompareDemoInner() {
                           <div className="flex items-center gap-3">
                             <StudentAvatar name={first} size={48} />
                             <div>
-                              <h3 className="font-heading font-bold text-base" style={{ color: "#15172B" }}>{first}</h3>
-                              <p className="text-xs font-semibold" style={{ color: "#5B4CF0" }}>{plan.title}</p>
+                              <h3 className="font-heading font-bold text-base" style={{ color: "var(--vb-ink)" }}>{first}</h3>
+                              <p className="text-xs font-semibold" style={{ color: "var(--vb-primary)" }}>{plan.title}</p>
                             </div>
                           </div>
-                          <p className="text-sm leading-relaxed" style={{ color: "#2C3048" }}>{plan.desc}</p>
-                          <Link href={plan.href} className="inline-flex items-center gap-1 text-sm font-heading font-semibold text-[#5B4CF0]">
+                          <p className="text-sm leading-relaxed" style={{ color: "var(--vb-ink-muted)" }}>{plan.desc}</p>
+                          <Link href={plan.href} className="inline-flex items-center gap-1 text-sm font-heading font-semibold" style={{ color: "var(--vb-primary)" }}>
                             {plan.cta} <ArrowRight className="w-4 h-4" />
                           </Link>
                         </div>

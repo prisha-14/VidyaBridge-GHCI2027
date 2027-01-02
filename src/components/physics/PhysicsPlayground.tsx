@@ -178,8 +178,8 @@ export function PhysicsPlayground({
   };
 
   const oppDir: "right" | "left" = pushDir === "right" ? "left" : "right";
-  const objLabel = vehicle === "auto" ? "Autorickshaw" : "Shopping Cart";
-  const objLabelTe = vehicle === "auto" ? "ఆటోరిక్షా" : "షాపింగ్ బండి";
+  const objLabel = vehicle === "auto" ? "Model Autorickshaw" : "Model Cart";
+  const objLabelTe = vehicle === "auto" ? "ఆటోరిక్షా నమూనా" : "బండి నమూనా";
 
   const renderLane = (posPct: number, mLabel: number, isHeavy = false) => {
     const leftPct = pushDir === "right" ? 5 + posPct * 0.68 : 73 - posPct * 0.68;
@@ -433,8 +433,8 @@ export function PhysicsPlayground({
           <div className="grid grid-cols-2 gap-2">
             {(
               [
-                ["auto", "Autorickshaw"],
-                ["cart", "Shopping Cart"],
+                ["auto", "Model Auto"],
+                ["cart", "Model Cart"],
               ] as const
             ).map(([k, lbl]) => (
               <button
@@ -520,10 +520,11 @@ export function PhysicsPlayground({
               type="button"
               aria-pressed={compareMass}
               onClick={() => setCompareMass((v) => !v)}
-              className="py-2 px-3 rounded-xl text-xs font-heading font-semibold cursor-pointer"
+              className="py-2 px-3 rounded-xl text-xs font-heading font-semibold cursor-pointer border transition-colors"
               style={{
                 backgroundColor: compareMass ? "var(--vb-lavender)" : "var(--vb-surface-muted)",
                 color: compareMass ? "var(--vb-primary)" : "var(--vb-ink-muted)",
+                borderColor: compareMass ? "var(--vb-primary)" : "var(--vb-border)",
               }}
             >
               Compare 2× mass
@@ -532,10 +533,11 @@ export function PhysicsPlayground({
               type="button"
               aria-pressed={showFbd}
               onClick={() => setShowFbd((v) => !v)}
-              className="py-2 px-3 rounded-xl text-xs font-heading font-semibold cursor-pointer"
+              className="py-2 px-3 rounded-xl text-xs font-heading font-semibold cursor-pointer border transition-colors"
               style={{
                 backgroundColor: showFbd ? "var(--vb-lavender)" : "var(--vb-surface-muted)",
                 color: showFbd ? "var(--vb-primary)" : "var(--vb-ink-muted)",
+                borderColor: showFbd ? "var(--vb-primary)" : "var(--vb-border)",
               }}
             >
               Force diagram

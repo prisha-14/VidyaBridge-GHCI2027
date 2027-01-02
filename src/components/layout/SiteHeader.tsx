@@ -60,7 +60,7 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 px-3 sm:px-5 pt-3">
       <div
-        className="vb-header-row max-w-7xl mx-auto min-h-[60px] px-4 sm:px-5 py-2 rounded-2xl border flex items-center justify-between gap-3 backdrop-blur-md"
+        className="vb-header-row max-w-7xl mx-auto min-h-[60px] px-4 sm:px-5 py-2 rounded-2xl border flex flex-wrap items-center justify-between gap-x-3 gap-y-2 backdrop-blur-md"
         style={{
           backgroundColor: "color-mix(in srgb, var(--vb-surface) 92%, transparent)",
           borderColor: "color-mix(in srgb, var(--vb-border) 80%, transparent)",

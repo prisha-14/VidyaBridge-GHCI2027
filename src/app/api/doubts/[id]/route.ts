@@ -3,6 +3,7 @@ import { z } from "zod";
 import { store } from "@/lib/db/store";
 import { answerTutorQuestionWithAI } from "@/lib/ai/gemini";
 import { retrieveRelevantChunks } from "@/lib/rag/retriever";
+import { requireTeacherForRealData } from "@/lib/security/teacher-auth";
 import { safeId } from "@/lib/utils";
 
 const PatchDoubtSchema = z.object({
@@ -23,6 +24,16 @@ export async function PATCH(
   const { id } = await context.params;
   try {
     const body = PatchDoubtSchema.parse(await req.json());
+    if (
+      body.action === "verify" ||
+      body.action === "merge" ||
+      body.action === "hide" ||
+      body.action === "restore" ||
+      (body.action === "answer" && body.role === "teacher")
+    ) {
+      const authErr = requireTeacherForRealData(req, "real_learner");
+      if (authErr) return authErr;
+    }
     const all = await store.listDoubts();
     const doubt = all.find((d) => d.id === id);
     if (!doubt) return NextResponse.json({ error: "Doubt not found" }, { status: 404 });

@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useSpeech } from "@/lib/speech/useSpeech";
 import { SUPPORTED_VALIDATOR_MATRIX, type ValidationStatus } from "@/lib/subjects/adapters";
+import { gradeNumericAnswer } from "@/lib/subjects/answer-grader";
 import type { ProcessedQuestion, QuestionMode } from "@/lib/questions/pipeline";
 
 const EXAMPLES: Array<{ subject: string; label: string; lang: string; text: string }> = [
@@ -161,12 +162,16 @@ function AskInner() {
   const handleCheckStudentAnswer = () => {
     if (!result || !studentAnswer.trim()) return;
     if (typeof result.expectedAnswer === "number") {
-      const num = Number(studentAnswer.replace(/[^\d.-]/g, ""));
-      if (Number.isFinite(num) && Math.abs(num - result.expectedAnswer) < 0.05) {
-        setStudentFeedback(`Correct! Verified result: ${result.expectedAnswer}${result.expectedUnit ? ` ${result.expectedUnit}` : ""}. Try the fresh practice variant below.`);
+      const graded = gradeNumericAnswer(studentAnswer, {
+        expectedAnswer: result.expectedAnswer,
+        expectedUnit: result.expectedUnit,
+      });
+      if (graded.isCorrect) {
+        const extra = graded.unitConversionApplied ? ` (${graded.reason})` : "";
+        setStudentFeedback(`Correct! Verified result: ${result.expectedAnswer}${result.expectedUnit ? ` ${result.expectedUnit}` : ""}${extra}. Try the fresh practice variant below.`);
       } else {
         setStudentFeedback(
-          `Not quite yet. Instead of giving away the answer immediately, try checking the controlled variants below (${result.diagnosticFocus.slice(0, 2).join(", ")}).`
+          `Not quite yet (${graded.reason}). Instead of giving away the answer immediately, try checking the controlled variants below (${result.diagnosticFocus.slice(0, 2).join(", ")}).`
         );
       }
     } else {
@@ -190,7 +195,10 @@ function AskInner() {
           Your question. Your language. Your learning path.
         </h1>
         <p className="text-[17px] leading-relaxed" style={{ color: "var(--vb-ink-muted)" }}>
-          Bring a question from your textbook, classroom or examination. VidyaBridge will help you understand what is making it difficult.
+          Bring a question from your textbook, classroom or examination. VidyaBridge will help you understand what is making it difficult.{" "}
+          <Link href="/diagnose" className="underline underline-offset-4 font-semibold" style={{ color: "var(--vb-primary)" }}>
+            Prefer guided step-by-step chat with Vidya? →
+          </Link>
         </p>
       </div>
 
@@ -402,7 +410,7 @@ function AskInner() {
               </div>
 
               {result.warning && (
-                <div className="rounded-2xl p-3.5 text-xs flex items-start gap-2.5" style={{ backgroundColor: "var(--vb-peach)", color: "#7C2D12" }}>
+                <div className="rounded-2xl p-3.5 text-xs flex items-start gap-2.5" style={{ backgroundColor: "var(--vb-peach)", color: "var(--vb-peach-ink)" }}>
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{result.warning}</span>
                 </div>
@@ -468,7 +476,7 @@ function AskInner() {
 
               {/* Explanation Steps (shown in explain mode or after reveal) */}
               {showAnswer && (
-                <div className="rounded-2xl p-5 space-y-2" style={{ backgroundColor: "var(--vb-mint)", color: "#064E3B" }}>
+                <div className="rounded-2xl p-5 space-y-2" style={{ backgroundColor: "var(--vb-mint)", color: "var(--vb-mint-ink)" }}>
                   <h3 className="font-heading font-bold text-sm flex items-center gap-1.5">
                     <BookOpen className="w-4 h-4" />
                     Solution Walkthrough ({result.validationStatus === "deterministically_verified" ? "Verified" : "Draft"})

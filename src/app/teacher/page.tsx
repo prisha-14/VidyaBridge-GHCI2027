@@ -45,6 +45,8 @@ export default function TeacherDashboardPage() {
   const [overridePick, setOverridePick] = useState<Record<string, BarrierType>>({});
   const [teacherNote, setTeacherNote] = useState<Record<string, string>>({});
   const [reviewerName, setReviewerName] = useState("Native Telugu Reviewer");
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [teacherKey, setTeacherKey] = useState("");
 
   const loadAll = useCallback(async (selectedOrigin: "real_learner" | "demo_persona" | "all") => {
     const [iRes, rRes, gRes] = await Promise.all([
@@ -89,23 +91,34 @@ export default function TeacherDashboardPage() {
   }, [origin]);
 
   const handleOverride = async (revId: string, actionLabel = "Override") => {
+    setActionError(null);
     const barrier = overridePick[revId] ?? "VOCAB";
     const note = teacherNote[revId]?.trim() || `${actionLabel}: Reviewed student attempt trail and assigned targeted support.`;
     const res = await fetch(`/api/teacher/reviews/${revId}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(teacherKey.trim() ? { "x-teacher-key": teacherKey.trim() } : {}),
+      },
       body: JSON.stringify({ overrideBarrier: barrier, teacherNote: note }),
     });
     if (res.ok) {
       announce(`Teacher review saved (${barrier}).`);
       await loadAll(origin);
+    } else {
+      const d = (await res.json().catch(() => ({}))) as { error?: string };
+      setActionError(d.error ?? "Could not save teacher review.");
     }
   };
 
   const handleVerifyTerm = async (term: GlossaryTerm) => {
+    setActionError(null);
     const res = await fetch(`/api/glossary/${term.id}/review`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(teacherKey.trim() ? { "x-teacher-key": teacherKey.trim() } : {}),
+      },
       body: JSON.stringify({
         reviewStatus: term.reviewStatus === "ai_draft" ? "native_reviewed" : "ai_draft",
         reviewedBy: reviewerName.trim() || "Reviewer",
@@ -114,6 +127,9 @@ export default function TeacherDashboardPage() {
     if (res.ok) {
       announce(`Updated review status for ${term.termEn}.`);
       await loadAll(origin);
+    } else {
+      const d = (await res.json().catch(() => ({}))) as { error?: string };
+      setActionError(d.error ?? "Could not update glossary review status.");
     }
   };
 
@@ -145,7 +161,7 @@ export default function TeacherDashboardPage() {
         </div>
 
         {/* Top section switcher: Insights & Review vs Content Studio */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col items-start lg:items-end gap-2 shrink-0">
           <div className="inline-flex p-1.5 rounded-2xl shrink-0" style={{ backgroundColor: "var(--vb-surface-muted)" }} role="tablist" aria-label="Teacher dashboard sections">
             <button
               type="button"
@@ -206,6 +222,21 @@ export default function TeacherDashboardPage() {
       ) : (
         <>
 
+      {actionError && (
+        <div role="alert" className="rounded-2xl p-3.5 text-xs font-medium flex flex-wrap items-center justify-between gap-2" style={{ backgroundColor: "var(--vb-crimson-soft)", color: "var(--vb-crimson)" }}>
+          <span>{actionError}</span>
+          <input
+            type="password"
+            value={teacherKey}
+            onChange={(e) => setTeacherKey(e.target.value)}
+            placeholder="Teacher key (if required)"
+            aria-label="Teacher authorization key"
+            className="rounded-lg border px-2.5 py-1 text-xs"
+            style={{ borderColor: "var(--vb-border-strong)", backgroundColor: "var(--vb-surface)", color: "var(--vb-ink)" }}
+          />
+        </div>
+      )}
+
       {insights && (
         <>
           <div className="text-xs px-3 py-2 rounded-lg border flex flex-wrap items-center justify-between gap-2" style={{ borderColor: "var(--vb-border)", backgroundColor: "var(--vb-surface-muted)", color: "var(--vb-ink-muted)" }}>
@@ -253,8 +284,15 @@ export default function TeacherDashboardPage() {
           <div className="grid lg:grid-cols-12 gap-6 items-start">
             {/* Barrier Chart */}
             <section className="lg:col-span-7 vb-card p-6 space-y-3">
-              <h2 className="text-lg font-semibold">Class-Level Barrier Distribution</h2>
-              <div className="w-full h-64">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-semibold">Class-Level Barrier Distribution</h2>
+                {insights.totalConsentedSessions === 0 && (
+                  <span className="text-xs font-medium" style={{ color: "var(--vb-ink-muted)" }}>
+                    No sessions in this filter yet
+                  </span>
+                )}
+              </div>
+              <div className="relative w-full h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData} margin={{ top: 8, right: 8, left: -16, bottom: 8 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--vb-border)" />

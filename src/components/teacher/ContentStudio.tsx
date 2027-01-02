@@ -37,6 +37,7 @@ export function ContentStudio() {
   const [workspaceMode, setWorkspaceMode] = useState<"demo" | "production">("demo");
   const [teacherKey, setTeacherKey] = useState("");
   const [teacherKeyConfigured, setTeacherKeyConfigured] = useState(false);
+  const [storageMode, setStorageMode] = useState<"supabase" | "unconfigured">("supabase");
 
   const [items, setItems] = useState<StudioItem[]>([]);
   const [versions, setVersions] = useState<StudioVersion[]>([]);
@@ -69,6 +70,7 @@ export function ContentStudio() {
         setItems(d.items ?? []);
         setVersions(d.versions ?? []);
         setTeacherKeyConfigured(Boolean(d.teacherKeyConfigured));
+        setStorageMode(d.storage === "unconfigured" ? "unconfigured" : "supabase");
       }
     } finally {
       setLoading(false);
@@ -85,6 +87,7 @@ export function ContentStudio() {
           setItems(d.items ?? []);
           setVersions(d.versions ?? []);
           setTeacherKeyConfigured(Boolean(d.teacherKeyConfigured));
+          setStorageMode(d.storage === "unconfigured" ? "unconfigured" : "supabase");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -249,8 +252,14 @@ export function ContentStudio() {
         </div>
       </div>
 
+      {storageMode === "unconfigured" && (
+        <div className="rounded-2xl p-4 text-xs leading-relaxed" style={{ backgroundColor: "var(--vb-lavender)", color: "var(--vb-lavender-ink)" }}>
+          <strong>Local file mode detected:</strong> Content Studio persists dynamic subjects, versions, and published items in Supabase. Add Supabase keys to <code>.env.local</code> or use the live Vercel deployment to create and publish items here.
+        </div>
+      )}
+
       {workspaceMode === "production" && (
-        <div className="rounded-2xl p-4 flex flex-wrap items-center gap-3 text-xs" style={{ backgroundColor: "var(--vb-peach)", color: "#7C2D12" }}>
+        <div className="rounded-2xl p-4 flex flex-wrap items-center gap-3 text-xs" style={{ backgroundColor: "var(--vb-peach)", color: "var(--vb-peach-ink)" }}>
           <span className="flex-1 min-w-52">
             <strong>Server-side authorisation:</strong>{" "}
             {teacherKeyConfigured

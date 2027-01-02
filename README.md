@@ -25,9 +25,13 @@ Its core innovation is the **Counterfactual Learning Diagnostic Engine**: instea
 - **Learning DNA Profile (`/profile`):** Multi-dimension progress tracker with explicit sample counts (`n`), conservative updates, session history, and CSV/JSON exports.
 - **Physics Playground (`/playground`):** Interactive force, friction, and mass sandbox letting learners explore `F_net = m · a` visually before or after diagnostics.
 - **Doubt Commons (`/doubts`):** Bilingual community doubt-sharing space backed by Supabase (`004_doubts.sql`).
+- **Diagnose My Doubt (`/diagnose`):** Conversational EN/TE/Bilingual companion (Vidya) supporting text, voice STT, photo/diagram OCR, handwritten working analysis, zoomable inline diagrams, server-side graded single-factor checks, and automatic teacher escalation.
+- **Multi-Subject Question Analyser (`/ask`):** Extends VidyaBridge beyond Physics via `SubjectAdapter v2` across Physics, Electrical Engineering, Mathematics, Chemistry, Biology, and Computer Science (`?demo=live` live lesson builder).
+- **Neural Bilingual Narration (`/audio-preview`, `/api/tts`):** Progressive Gemini 3.8 Flash TTS narration in Indian English, Telugu, and classroom code-switching with content-hashed caching and captions fallback.
+- **Dynamic Content Studio (`/teacher`):** Versioned Subjects → Chapters → Concepts → Questions studio (`005_content_studio.sql`) with isolated Demo Workspace, version history/rollback, PDF/image import, and fail-closed `TEACHER_STUDIO_KEY` RBAC for production writes.
 - **What If Lab & Teach-It-Back:** Toggle probe outcomes live inside the diagnostic engine (`WhatIfLab`) and reinforce mastery by explaining Newton’s Laws in your own words (`TeachItBack`, `/api/teach-back`).
-- **Knowledge Graph (`/learn`) & Research Notes (`/research`):** Interactive prerequisite concept map connecting Newton’s Laws plus transparent methodology & evaluation notes.
-- **Security & Abuse Protection (`src/lib/security/rate-limit.ts` + `003_security_rls.sql`):** API rate limiting and Supabase Row Level Security hardening.
+- **Knowledge Graph (`/learn`), English Readiness & Retention (`/profile`, `/research`):** Prerequisite concept map, Level 1–5 English readiness progression (`006_dynamic_graph_and_readiness.sql`), and spaced 1d/3d/7d retention checks (`007_diagnose_sessions_and_retention.sql`).
+- **Security & Abuse Protection (`src/lib/security/rate-limit.ts` + `teacher-auth.ts` + `003_security_rls.sql`):** API rate limiting, strict server-side diagnostic grading (`.strict()` rejecting spoofed `isCorrect`), timing-safe `TEACHER_STUDIO_KEY` RBAC, and Supabase Row Level Security hardening.
 - **Teacher Insights & Human-in-the-Loop Review (`/teacher`):** Strict **`Real` vs `Demo` vs `Combined`** analytics filter (consent-gated for real learners), anonymized barrier chart & heatmap, Review Queue for mixed-evidence diagnoses & student challenges, Teacher Override with audit notes, AI-suggested classroom action, and native Telugu glossary verification (`ai_draft` → `native_reviewed`).
 - **Accessibility (`Alt+A`):** `Noto Sans Telugu` paired with `line-height: 1.8` (no clipped *vattulu*), genuine 100%–200% text scaling on mobile, Light/Dark/High-Contrast themes, dyslexia spacing, reduced motion, skip link, keyboard shortcuts (`1–4` MCQ selection, `Alt+A`), ARIA live regions, progressive TTS/STT with honest `te-IN` OS voice detection.
 - **Offline PWA Support:** Lean vanilla Service Worker (`public/sw.js`) + IndexedDB (`idb`) downloadable lesson packs (passage, glossary, verified probes, curated interventions) with idempotent reconnect sync (`/api/sync/offline`).
@@ -55,6 +59,9 @@ Open [http://localhost:3000](http://localhost:3000).
    - [`supabase/migrations/002_phase1_schema_sync.sql`](supabase/migrations/002_phase1_schema_sync.sql)
    - [`supabase/migrations/003_security_rls.sql`](supabase/migrations/003_security_rls.sql)
    - [`supabase/migrations/004_doubts.sql`](supabase/migrations/004_doubts.sql)
+   - [`supabase/migrations/005_content_studio.sql`](supabase/migrations/005_content_studio.sql)
+   - [`supabase/migrations/006_dynamic_graph_and_readiness.sql`](supabase/migrations/006_dynamic_graph_and_readiness.sql)
+   - [`supabase/migrations/007_diagnose_sessions_and_retention.sql`](supabase/migrations/007_diagnose_sessions_and_retention.sql)
 3. Seed the OpenStax Ch. 5 corpus (generates Gemini embeddings automatically when `GEMINI_API_KEY` is set):
    ```bash
    npm run db:seed
@@ -66,7 +73,7 @@ Open [http://localhost:3000](http://localhost:3000).
 ## Verification Commands
 
 ```bash
-npm test            # Pure TS deterministic Physics Verifier & Bayesian 4-case unit tests
+npm test            # 48 Vitest checks across 8 suites (verifier, diagnostic, TTS, subjects, UX, API, validity)
 npm run typecheck   # Strict TypeScript check
 npm run lint        # ESLint check
 npm run build       # Production Next.js build
@@ -78,8 +85,8 @@ npm run build       # Production Next.js build
 
 1. Push this repository to GitHub (`.env.local` and `.data/` are gitignored).
 2. Import the repo into Vercel (single Next.js project — no separate backend server needed).
-3. Add `GEMINI_API_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` as Vercel environment variables.
-4. Deploy. Run migrations `001`–`004` in `supabase/migrations/` + `npm run db:seed` against your production Supabase project.
+3. Add `GEMINI_API_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and optionally `TEACHER_STUDIO_KEY` (protects production Content Studio writes, real-learner review overrides, glossary sign-offs, and doubt moderation) as Vercel environment variables.
+4. Deploy. Run migrations `001`–`007` in `supabase/migrations/` + `npm run db:seed` against your production Supabase project.
 
 ---
 

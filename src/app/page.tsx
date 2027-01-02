@@ -17,7 +17,7 @@ export default function HomePage() {
               style={{ color: "var(--vb-primary)" }}
             >
               <span
-                className="w-2 h-2 rounded-full"
+                className="w-2 h-2 rounded-full shrink-0"
                 style={{ backgroundColor: "var(--vb-primary)" }}
                 aria-hidden="true"
               />
@@ -39,7 +39,7 @@ export default function HomePage() {
                   aria-hidden="true"
                   viewBox="0 0 380 20"
                   fill="none"
-                  className="absolute -bottom-2 left-0 w-full h-3.5"
+                  className="absolute -bottom-2.5 left-0 w-full h-3.5"
                   preserveAspectRatio="none"
                 >
                   <path
@@ -60,26 +60,22 @@ export default function HomePage() {
               Discover whether language, concepts or missing foundations are holding you back. Learn in the way that makes sense to you.
             </p>
 
-            <div className="flex flex-wrap items-center gap-4 pt-2">
-              <Link href="/diagnose" className="vb-btn-primary text-[16px] px-6 min-h-[52px]">
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <Link href="/diagnose" className="vb-btn-primary text-[16px] px-6 min-h-[52px] whitespace-nowrap">
                 <span>Diagnose My Doubt</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </Link>
-              <Link href="/compare?mode=guided" className="vb-btn-secondary text-[15px] px-5 min-h-[52px]">
+              <Link href="/compare?mode=guided" className="vb-btn-secondary text-[15px] px-5 min-h-[52px] whitespace-nowrap">
                 Try the interactive demo
               </Link>
-              <Link href="/learn" className="vb-btn-ghost text-[15px]">
-                Start learning
-              </Link>
             </div>
-            <p className="text-xs font-medium" style={{ color: "var(--vb-ink-muted)" }}>
-              Have a textbook question or photo?{" "}
-              <Link href="/diagnose" className="underline font-semibold" style={{ color: "var(--vb-primary)" }}>
-                Upload &amp; analyse it →
-              </Link>{" "}
-              ·{" "}
-              <Link href="/ask?demo=live" className="underline font-semibold" style={{ color: "var(--vb-ink-muted)" }}>
-                Build a Lesson Live
+            <p className="text-sm font-medium flex flex-wrap items-center gap-x-3 gap-y-1" style={{ color: "var(--vb-ink-muted)" }}>
+              <Link href="/learn" className="underline underline-offset-4 font-semibold" style={{ color: "var(--vb-ink)" }}>
+                Browse lessons →
+              </Link>
+              <span aria-hidden="true">·</span>
+              <Link href="/ask?demo=live" className="underline underline-offset-4 font-semibold" style={{ color: "var(--vb-primary)" }}>
+                Multi-subject analyser &amp; live builder
               </Link>
             </p>
           </div>
@@ -165,10 +161,10 @@ export default function HomePage() {
 
               <div
                 className="flex items-center justify-between gap-3 rounded-2xl p-3.5 text-xs font-medium"
-                style={{ backgroundColor: "var(--vb-peach)", color: "#15172B" }}
+                style={{ backgroundColor: "var(--vb-peach)", color: "var(--vb-peach-ink)" }}
               >
                 <span className="inline-flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#087F5B]" />
+                  <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "var(--vb-success)" }} />
                   Review mixed signals and approve Telugu terms directly.
                 </span>
               </div>

@@ -350,14 +350,27 @@ function LearnHubInner() {
         {/* Main Hub Content */}
         <div className="flex-1 min-w-0 space-y-8 w-full">
           {/* Header + Mobile menu trigger */}
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <StudentAvatar name={firstName} size={52} />
-              <div className="min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-3.5 min-w-0 flex-1">
+              <div className="flex items-center justify-between w-full sm:w-auto shrink-0">
+                <StudentAvatar name={firstName} size={52} />
+                <div className="sm:hidden shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setMobileNavOpen((v) => !v)}
+                    className="vb-btn-secondary px-3 min-h-10"
+                    aria-expanded={mobileNavOpen}
+                    aria-label="Toggle student menu"
+                  >
+                    <Menu className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="min-w-0 w-full sm:w-auto">
                 <h1
                   id="main-heading"
                   tabIndex={-1}
-                  className="font-heading font-extrabold text-[1.75rem] sm:text-[2.25rem] leading-tight truncate"
+                  className="font-heading font-extrabold text-[1.75rem] sm:text-[2.25rem] leading-tight tracking-tight break-words"
                   style={{ color: "var(--vb-ink)" }}
                 >
                   Welcome back, {firstName}
@@ -367,8 +380,7 @@ function LearnHubInner() {
                 </p>
               </div>
             </div>
-
-            <div className="lg:hidden shrink-0">
+            <div className="hidden sm:block lg:hidden shrink-0">
               <button
                 type="button"
                 onClick={() => setMobileNavOpen((v) => !v)}

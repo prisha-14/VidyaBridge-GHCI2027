@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { store } from "@/lib/db/store";
+import { requireTeacherForRealData } from "@/lib/security/teacher-auth";
 
 const ReviewGlossarySchema = z.object({
   reviewStatus: z.enum(["ai_draft", "native_reviewed", "teacher_verified"]),
@@ -12,6 +13,8 @@ export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const authErr = requireTeacherForRealData(req, "real_learner");
+  if (authErr) return authErr;
   const { id } = await context.params;
   const terms = await store.listGlossary();
   const target = terms.find((t) => t.id === id);

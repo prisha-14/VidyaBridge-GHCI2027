@@ -17,8 +17,15 @@
   --vb-primary-dark: #4338ca;
   --vb-secondary: #8b5cf6;
   --vb-lavender: #efedff;
+  --vb-lavender-ink: #1e1b4b;
   --vb-mint: #ddf8ef;
+  --vb-mint-ink: #064e3b;
+  --vb-mint-heading: #065f46;
+  --vb-mint-muted: #214e41;
   --vb-peach: #fff0e5;
+  --vb-peach-ink: #7c2d12;
+  --vb-peach-heading: #9a3412;
+  --vb-peach-muted: #5b3420;
   --vb-success: #087f5b;
 
   /* Semantic tokens + mapped legacy aliases so every route inherits the new system cleanly */
@@ -55,8 +62,15 @@
     --vb-primary-dark: #6355e8;
     --vb-secondary: #a78bfa;
     --vb-lavender: #231f4d;
+    --vb-lavender-ink: #eef2ff;
     --vb-mint: #10332a;
+    --vb-mint-ink: #d1fae5;
+    --vb-mint-heading: #6ee7b7;
+    --vb-mint-muted: #a7f3d0;
     --vb-peach: #382419;
+    --vb-peach-ink: #ffedd5;
+    --vb-peach-heading: #fdba74;
+    --vb-peach-muted: #fed7aa;
     --vb-success: #34d399;
 
     --vb-cobalt: #a5b4fc;
@@ -91,8 +105,15 @@
   --vb-primary-dark: #6355e8;
   --vb-secondary: #a78bfa;
   --vb-lavender: #231f4d;
+  --vb-lavender-ink: #eef2ff;
   --vb-mint: #10332a;
+  --vb-mint-ink: #d1fae5;
+  --vb-mint-heading: #6ee7b7;
+  --vb-mint-muted: #a7f3d0;
   --vb-peach: #382419;
+  --vb-peach-ink: #ffedd5;
+  --vb-peach-heading: #fdba74;
+  --vb-peach-muted: #fed7aa;
   --vb-success: #34d399;
 
   --vb-cobalt: #a5b4fc;
@@ -129,8 +150,15 @@
   --vb-primary-dark: #818cf8;
   --vb-secondary: #c4b5fd;
   --vb-lavender: #1b1745;
+  --vb-lavender-ink: #eef2ff;
   --vb-mint: #082f24;
+  --vb-mint-ink: #d1fae5;
+  --vb-mint-heading: #6ee7b7;
+  --vb-mint-muted: #a7f3d0;
   --vb-peach: #3b1f0e;
+  --vb-peach-ink: #ffedd5;
+  --vb-peach-heading: #fdba74;
+  --vb-peach-muted: #fed7aa;
   --vb-success: #6ee7b7;
   --vb-cobalt: #a5b4fc;
   --vb-cobalt-action: #a5b4fc;

@@ -62,13 +62,14 @@ export async function POST(req: Request) {
   if (!rl.allowed) return rateLimitResponse(rl);
 
   const db = getAdminDb();
-  if (!db) return NextResponse.json({ error: "Supabase is not configured." }, { status: 503 });
 
   try {
     const body = CreateSchema.parse(await req.json());
 
     const authErr = requireTeacherForProduction(req, body.workspaceMode);
     if (authErr) return authErr;
+
+    if (!db) return NextResponse.json({ error: "Supabase is not configured." }, { status: 503 });
 
     let variants: unknown[] = [];
     let validationStatus: string = "ai_draft";

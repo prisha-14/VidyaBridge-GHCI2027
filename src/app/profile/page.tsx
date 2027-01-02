@@ -343,7 +343,7 @@ export default function ProfileDnaPage() {
             {activeDetail && (
               <div
                 className="rounded-[24px] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                style={{ backgroundColor: "var(--vb-mint)", color: "#064E3B" }}
+                style={{ backgroundColor: "var(--vb-mint)", color: "var(--vb-mint-ink)" }}
               >
                 <div className="space-y-1 max-w-lg">
                   <p className="font-heading font-bold text-base">{activeDetail.label}</p>

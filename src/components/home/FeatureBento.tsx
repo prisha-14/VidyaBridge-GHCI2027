@@ -106,13 +106,13 @@ export function FeatureBento() {
           style={{ backgroundColor: "var(--vb-peach)" }}
         >
           <div className="space-y-2.5">
-            <span className="vb-badge" style={{ backgroundColor: "rgba(255,255,255,0.85)", color: "#15172B" }}>
+            <span className="vb-badge" style={{ backgroundColor: "var(--vb-surface)", color: "var(--vb-ink)" }}>
               Bilingual
             </span>
-            <h3 className="font-heading font-bold text-2xl" style={{ color: "#15172B" }}>
+            <h3 className="font-heading font-bold text-2xl" style={{ color: "var(--vb-peach-ink)" }}>
               English meets తెలుగు.
             </h3>
-            <p className="text-[15px]" style={{ color: "#4A4E69" }}>
+            <p className="text-[15px]" style={{ color: "var(--vb-peach-muted)" }}>
               Tap any term to hear it, read it, and save it for later.
             </p>
           </div>
@@ -141,14 +141,14 @@ export function FeatureBento() {
           style={{ backgroundColor: "var(--vb-mint)" }}
         >
           <div className="space-y-2.5">
-            <span className="vb-badge" style={{ backgroundColor: "rgba(255,255,255,0.9)", color: "#087F5B" }}>
+            <span className="vb-badge" style={{ backgroundColor: "var(--vb-surface)", color: "var(--vb-success)" }}>
               Playground
             </span>
-            <h3 className="font-heading font-bold text-2xl" style={{ color: "#15172B" }}>
+            <h3 className="font-heading font-bold text-2xl" style={{ color: "var(--vb-mint-ink)" }}>
               Predict, push, see.
             </h3>
-            <p className="text-[15px]" style={{ color: "#2D5247" }}>
-              Drive an autorickshaw or cart with real opposing forces.
+            <p className="text-[15px]" style={{ color: "var(--vb-mint-muted)" }}>
+              Drive a model autorickshaw or cart with real opposing forces.
             </p>
           </div>
 
